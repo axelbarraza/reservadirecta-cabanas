@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#1F3A2E"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" stroke="#F2ECE1" stroke-opacity="0.18" stroke-width="4"/>
+  <!-- Sun / Hearth -->
+  <circle cx="352" cy="154" r="34" fill="#B85D3B"/>
+  <!-- Distant Mountain Peak -->
+  <path d="M88 336L196 184L268 274L324 214L424 336H88Z" fill="#2B4D3E"/>
+  <!-- Boutique A-Frame Cabin Silhouette -->
+  <path d="M138 366L256 178L374 366H138Z" fill="#FBF9F5"/>
+  <path d="M256 178L374 366H340L256 232L172 366H138L256 178Z" fill="#F2ECE1"/>
+  <!-- Warm Cabin Door / Hearth Glow -->
+  <path d="M232 366V296C232 282.745 242.745 272 256 272C269.255 272 280 282.745 280 296V366H232Z" fill="#B85D3B"/>
+  <!-- Upper Loft Window -->
+  <path d="M256 218L276 250H236L256 218Z" fill="#1F3A2E"/>
+  <!-- Horizon Ground Line -->
+  <path d="M88 368H424" stroke="#F2ECE1" stroke-width="10" stroke-linecap="round"/>
+  <!-- Pine Accent Left -->
+  <path d="M116 368V324M116 324L98 344M116 324L134 344M116 306L102 324M116 306L130 324" stroke="#F2ECE1" stroke-opacity="0.85" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Pine Accent Right -->
+  <path d="M396 368V324M396 324L378 344M396 324L414 344M396 306L382 324M396 306L410 324" stroke="#F2ECE1" stroke-opacity="0.85" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

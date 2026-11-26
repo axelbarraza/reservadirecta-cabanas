@@ -1,0 +1,21 @@
+{
+  "name": "ReservaDirecta Cabañas — Reservas Directas 0% Comisión",
+  "short_name": "ReservaDirecta",
+  "description": "Motor de reservas directas sin comisiones, calendario multi-unidad, sincronización iCal y check-in digital para cabañas y lodges.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FBF9F5",
+  "theme_color": "#1F3A2E",
+  "lang": "es-AR",
+  "categories": ["travel", "hospitality", "business"],
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
