@@ -241,6 +241,7 @@
       )
       .join('');
 
+    const directPct = Number(state.complex.directSavingsPct) || 18;
     const cardsHtml =
       filtered.length === 0
         ? `<div class="empty-card"><p>No hay cabañas activas para esa capacidad. Probá seleccionando "Todas".</p></div>`
@@ -263,7 +264,20 @@
                       loading="lazy"
                       onerror="this.onerror=null;this.src='${escape(fallbackSvg)}';"
                     />
-                    <span class="cabin-cap-badge">Hasta ${Number(unit.maxGuests)} huéspedes · ${Number(unit.areaSqm) || 45} m²</span>
+                    <div class="cabin-media-top">
+                      <span class="cabin-verified-badge">★ 5.0 Reserva Directa</span>
+                      <span class="cabin-savings-badge">Hasta ${directPct}% menos que portales</span>
+                    </div>
+                    <div class="cabin-media-bottom">
+                      <span class="cabin-cap-badge">${Number(unit.maxGuests)} hués. · ${Number(unit.areaSqm) || 45} m²</span>
+                      <button
+                        type="button"
+                        class="cabin-zoom-btn"
+                        data-action="open-cabin-lightbox"
+                        data-unit-id="${escape(unit.id)}"
+                        aria-label="Ampliar vista de ${escape(unit.name)}"
+                      >Ampliar foto</button>
+                    </div>
                   </div>
                   <div class="cabin-body">
                     <div class="cabin-head">
@@ -274,11 +288,14 @@
                       <div class="cabin-price-tag">
                         <span class="price-kicker">Base noche</span>
                         <strong class="mono">${escape(DataModels.formatCurrency(unit.baseRate, cur))}</strong>
+                        <small class="price-direct-note">0% comisión</small>
                       </div>
                     </div>
                     <p class="cabin-desc">${escape(unit.description || '')}</p>
-                    <div class="cabin-meta-row">
-                      <span class="cabin-beds">🛏️ ${escape(unit.beds || `${unit.maxGuests} plazas`)}</span>
+                    <div class="cabin-specs-row" aria-label="Características principales">
+                      <span class="spec-chip">👥 Máx. ${Number(unit.maxGuests)} hués.</span>
+                      <span class="spec-chip">📐 ${Number(unit.areaSqm) || 45} m²</span>
+                      <span class="spec-chip">🛏️ ${escape(unit.beds || `${unit.maxGuests} plazas`)}</span>
                     </div>
                     <div class="amenities-row">${amenitiesHtml}</div>
                     <div class="cabin-footer">
@@ -682,6 +699,150 @@
     `;
   }
 
+  function buildBookingVoucherHtml(booking, unit, complex) {
+    const escape = DataModels.escapeHtml;
+    const c = complex || {};
+    const cur = c.currency || 'ARS';
+    const balance = Math.max(0, (Number(booking.totalAmount) || 0) - (Number(booking.depositAmount) || 0));
+    const unitName = unit ? unit.name : booking.unitId;
+    const unitMeta = unit
+      ? `Hasta ${Number(unit.maxGuests) || 2} huéspedes · ${Number(unit.areaSqm) || 45} m² · ${unit.beds || ''}`
+      : '';
+    const extrasRows =
+      booking.extras && booking.extras.length > 0
+        ? booking.extras
+            .map(
+              (ex) => `
+            <tr>
+              <td>${escape(ex.name)}</td>
+              <td class="mono right">${escape(DataModels.formatCurrency(ex.total, cur))}</td>
+            </tr>`
+            )
+            .join('')
+        : `<tr><td colspan="2" class="muted">Sin adicionales seleccionados</td></tr>`;
+
+    const statusMeta = DataModels.STATUS_META[booking.status] || DataModels.STATUS_META.pending_deposit;
+
+    return `<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voucher ${escape(booking.code)} — ${escape(c.name)}</title>
+  <style>
+    :root { --stone:#F8F6F1; --sand:#F2ECE1; --pine:#1B4332; --terra:#B4532A; --ink:#1E1B18; --muted:#5F5850; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:28px 16px; background:var(--stone); color:var(--ink); font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; line-height:1.5; }
+    .sheet { max-width:740px; margin:0 auto; background:#FFF; border:1px solid rgba(30,27,24,0.12); border-radius:18px; overflow:hidden; box-shadow:0 14px 36px rgba(30,27,24,0.08); }
+    .head { background:var(--pine); color:var(--stone); padding:28px 30px; display:flex; justify-content:space-between; align-items:flex-start; gap:18px; flex-wrap:wrap; }
+    .kicker { font-size:11px; letter-spacing:0.14em; text-transform:uppercase; opacity:0.8; margin:0 0 4px; }
+    h1 { margin:0; font-family:Georgia,serif; font-size:30px; font-weight:600; line-height:1.1; }
+    .city { margin:4px 0 0; font-size:13px; opacity:0.88; }
+    .code-box { text-align:right; background:rgba(248,246,241,0.12); border:1px solid rgba(248,246,241,0.28); padding:10px 14px; border-radius:10px; }
+    .code-box small { display:block; font-size:10px; text-transform:uppercase; letter-spacing:0.1em; opacity:0.82; }
+    .code-box strong { font-family:ui-monospace,monospace; font-size:20px; letter-spacing:0.06em; }
+    .body { padding:26px 30px; }
+    .status-row { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding-bottom:16px; border-bottom:1px solid rgba(30,27,24,0.1); margin-bottom:18px; }
+    .pill { display:inline-block; padding:4px 11px; border-radius:999px; font-size:12px; font-weight:700; background:#EFE3D7; color:var(--terra); }
+    .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin-bottom:20px; }
+    .cell { background:var(--stone); border:1px solid rgba(30,27,24,0.08); border-radius:10px; padding:12px 14px; }
+    .cell small { display:block; font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); margin-bottom:2px; }
+    .cell strong { font-size:14px; }
+    .mono { font-family:ui-monospace,SFMono-Regular,monospace; font-variant-numeric:tabular-nums; }
+    table { width:100%; border-collapse:collapse; margin-bottom:18px; }
+    th, td { padding:9px 10px; border-bottom:1px solid rgba(30,27,24,0.09); font-size:14px; text-align:left; }
+    th { font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); }
+    .right { text-align:right; }
+    .muted { color:var(--muted); }
+    .totals { background:var(--sand); border:1px solid rgba(30,27,24,0.14); border-radius:12px; padding:16px 18px; margin-bottom:20px; }
+    .t-row { display:flex; justify-content:space-between; margin-bottom:6px; font-size:14px; }
+    .t-row.grand { font-size:18px; font-weight:700; color:var(--pine); border-bottom:1px solid rgba(30,27,24,0.1); padding-bottom:8px; margin-bottom:10px; }
+    .t-row.deposit { color:var(--terra); font-weight:700; }
+    .alias-box { margin-top:10px; padding-top:10px; border-top:1px dashed rgba(30,27,24,0.2); font-size:13px; }
+    .notes { background:var(--stone); border-left:3px solid var(--pine); padding:12px 14px; border-radius:0 8px 8px 0; font-size:13px; color:var(--muted); margin-bottom:18px; }
+    .footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:16px 30px; background:var(--stone); border-top:1px solid rgba(30,27,24,0.09); font-size:12px; color:var(--muted); }
+    .print-btn { background:var(--pine); color:var(--stone); border:0; padding:10px 18px; border-radius:8px; font-weight:600; cursor:pointer; }
+    @media (max-width:560px) { .grid { grid-template-columns:1fr; } .head, .body, .footer { padding:20px 18px; } }
+    @media print { body { background:#FFF; padding:0; } .sheet { box-shadow:none; border:0; } .no-print { display:none; } }
+  </style>
+</head>
+<body>
+  <article class="sheet">
+    <header class="head">
+      <div>
+        <p class="kicker">Voucher Boutique · Reserva Directa 0% Comisión</p>
+        <h1>${escape(c.name || 'ReservaDirecta Cabañas')}</h1>
+        <p class="city">${escape(c.city || '')}${c.whatsapp ? ` · WhatsApp +${escape(c.whatsapp)}` : ''}</p>
+      </div>
+      <div class="code-box">
+        <small>Código de Reserva</small>
+        <strong>${escape(booking.code)}</strong>
+      </div>
+    </header>
+    <div class="body">
+      <div class="status-row">
+        <div><strong>Titular:</strong> ${escape(booking.guestName)} · ${Number(booking.guestsCount)} ${Number(booking.guestsCount) === 1 ? 'huésped' : 'huéspedes'}</div>
+        <span class="pill">${escape(statusMeta.label)}</span>
+      </div>
+
+      <div class="grid">
+        <div class="cell">
+          <small>Cabaña Asignada</small>
+          <strong>${escape(unitName)}</strong>
+          ${unitMeta ? `<div style="font-size:12px;color:#5F5850;margin-top:2px;">${escape(unitMeta)}</div>` : ''}
+        </div>
+        <div class="cell">
+          <small>Duración de Estadía</small>
+          <strong class="mono">${Number(booking.nights)} ${Number(booking.nights) === 1 ? 'noche' : 'noches'}</strong>
+          <div style="font-size:12px;color:#5F5850;margin-top:2px;">Tarifa directa sin comisiones</div>
+        </div>
+        <div class="cell">
+          <small>Check-In (Ingreso)</small>
+          <strong class="mono">${escape(CalendarEngine.formatFullDate(booking.checkIn))}</strong>
+          <div style="font-size:12px;color:#5F5850;margin-top:2px;">A partir de las ${escape(c.checkInTime || '14:00')} hs</div>
+        </div>
+        <div class="cell">
+          <small>Check-Out (Salida)</small>
+          <strong class="mono">${escape(CalendarEngine.formatFullDate(booking.checkOut))}</strong>
+          <div style="font-size:12px;color:#5F5850;margin-top:2px;">Hasta las ${escape(c.checkOutTime || '10:00')} hs</div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>Adicionales Opcionales</th><th class="right">Importe</th></tr>
+        </thead>
+        <tbody>${extrasRows}</tbody>
+      </table>
+
+      <div class="totals">
+        <div class="t-row grand"><span>Total de la Estadía</span><span class="mono">${escape(DataModels.formatCurrency(booking.totalAmount, cur))}</span></div>
+        <div class="t-row deposit"><span>Seña requerida (${Number(c.depositPct) || 30}%)</span><span class="mono">${escape(DataModels.formatCurrency(booking.depositAmount, cur))}</span></div>
+        <div class="t-row"><span>Saldo pendiente al Check-In</span><span class="mono">${escape(DataModels.formatCurrency(balance, cur))}</span></div>
+        <div class="alias-box">
+          <strong>Datos para transferencia de seña:</strong> Alias <span class="mono">${escape(c.alias || 'Consultar por WhatsApp')}</span>
+          ${c.accountHolder ? ` · Titular: ${escape(c.accountHolder)}` : ''}
+        </div>
+      </div>
+
+      <div class="notes">
+        <strong>Bienvenido/a a ${escape(c.name)}.</strong> ${escape(c.parkingInfo || '')} ${escape(c.wifiInfo || '')}
+        ${booking.notes ? `<br /><em>Notas de tu reserva: ${escape(booking.notes)}</em>` : ''}
+      </div>
+
+      <div class="no-print" style="text-align:right;">
+        <button type="button" class="print-btn" onclick="window.print()">Imprimir / Guardar en PDF</button>
+      </div>
+    </div>
+    <footer class="footer">
+      <span>Generado el ${escape(new Date().toLocaleDateString('es-AR'))} · ReservaDirecta Cabañas</span>
+      ${c.mapsUrl ? `<span>Ubicación: ${escape(c.mapsUrl)}</span>` : ''}
+    </footer>
+  </article>
+</body>
+</html>`;
+  }
+
   function renderBookingConfirmationCard(booking, state) {
     const escape = DataModels.escapeHtml;
     const c = state.complex;
@@ -738,6 +899,14 @@
           <a href="${escape(waHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-full btn-lg">
             Enviar Reserva por WhatsApp
           </a>
+          <button
+            type="button"
+            class="btn btn-secondary btn-full"
+            data-action="download-booking-voucher"
+            data-booking-id="${escape(booking.id)}"
+          >
+            Descargar Voucher Boutique (HTML / PDF)
+          </button>
           <div class="confirm-secondary-row">
             <button
               type="button"
@@ -1011,6 +1180,52 @@
     `;
   }
 
+  function renderCabinLightbox(state, ui) {
+    if (!ui.lightboxUnitId) return '';
+    const idx = (state.units || []).findIndex((u) => u.id === ui.lightboxUnitId);
+    if (idx === -1) return '';
+    const unit = state.units[idx];
+    const escape = DataModels.escapeHtml;
+    const cur = state.complex.currency || 'ARS';
+    const fallbackSvg = DataModels.getCabinFallbackSvg(unit, idx);
+    const photoSrc = ui.lightboxShowSvg
+      ? fallbackSvg
+      : DataModels.sanitizeUrl(unit.photoUrl, fallbackSvg);
+
+    return `
+      <div class="lightbox-backdrop" role="dialog" aria-modal="true" aria-label="Vista ampliada de ${escape(unit.name)}" data-action="close-cabin-lightbox-backdrop">
+        <div class="lightbox-card">
+          <div class="lightbox-head">
+            <div>
+              <span class="section-eyebrow">★ 5.0 Reserva Directa · ${Number(unit.areaSqm) || 45} m² · Máx. ${Number(unit.maxGuests)} hués.</span>
+              <h3>${escape(unit.name)}</h3>
+            </div>
+            <button type="button" class="lightbox-close" data-action="close-cabin-lightbox" aria-label="Cerrar vista ampliada">✕</button>
+          </div>
+          <div class="lightbox-media">
+            <img
+              src="${escape(photoSrc)}"
+              alt="${escape(unit.name)}"
+              onerror="this.onerror=null;this.src='${escape(fallbackSvg)}';"
+            />
+          </div>
+          <div class="lightbox-foot">
+            <div class="lightbox-toggle-row">
+              <button type="button" class="filter-chip ${!ui.lightboxShowSvg ? 'is-active' : ''}" data-action="set-lightbox-mode" data-svg="0">Fotografía</button>
+              <button type="button" class="filter-chip ${ui.lightboxShowSvg ? 'is-active' : ''}" data-action="set-lightbox-mode" data-svg="1">Ilustración Boutique</button>
+            </div>
+            <div class="lightbox-cta-row">
+              <span class="mono"><strong>${escape(DataModels.formatCurrency(unit.baseRate, cur))}</strong> / noche base</span>
+              <button type="button" class="btn btn-primary btn-sm" data-action="select-unit-from-lightbox" data-unit-id="${escape(unit.id)}">
+                Elegir fechas en esta cabaña
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderGuestView(state, ui) {
     const subTab = ui.guestTab === 'checkin' ? 'checkin' : 'catalog';
     return `
@@ -1021,6 +1236,7 @@
             ? renderCheckinView(state, ui)
             : `${renderCabinsCatalog(state, ui)}${renderBookingWorkspace(state, ui)}`
         }
+        ${renderCabinLightbox(state, ui)}
         ${renderConciergeWidget(state, ui)}
       </div>
     `;
@@ -1030,6 +1246,7 @@
     buildWhatsAppUrl,
     formatBookingWhatsAppText,
     formatCheckinWhatsAppText,
+    buildBookingVoucherHtml,
     buildConciergeReply,
     renderGuestView
   };

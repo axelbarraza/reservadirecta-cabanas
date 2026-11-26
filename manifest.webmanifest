@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#FBF9F5",
-  "theme_color": "#1F3A2E",
+  "background_color": "#F8F6F1",
+  "theme_color": "#1B4332",
   "lang": "es-AR",
   "categories": ["travel", "hospitality", "business"],
   "icons": [

@@ -1033,6 +1033,76 @@
       `;
     }
 
+    function computeCommissionSavings(bookingsPerMonth, avgStayValue, commissionPct) {
+      const qty = Math.max(0, Number(bookingsPerMonth) || 0);
+      const avg = Math.max(0, Number(avgStayValue) || 0);
+      const pct = Math.max(0, Math.min(50, Number(commissionPct) || 18));
+      const monthlyRevenue = qty * avg;
+      const monthlySaved = Math.round(monthlyRevenue * (pct / 100));
+      const annualSaved = monthlySaved * 12;
+      return { qty, avg, pct, monthlyRevenue, monthlySaved, annualSaved };
+    }
+
+    function renderCommissionSavingsCalculator(state, ui) {
+      const escape = DataModels.escapeHtml;
+      const cur = state.complex.currency || 'ARS';
+      const defaultAvg =
+        state.units && state.units[0] ? Math.round((Number(state.units[0].baseRate) || 95000) * 3) : 285000;
+      const qty = ui.calcBookingsPerMonth != null ? ui.calcBookingsPerMonth : 8;
+      const avg = ui.calcAvgBookingValue != null ? ui.calcAvgBookingValue : defaultAvg;
+      const pct = Number(state.complex.directSavingsPct) || 18;
+      const calc = computeCommissionSavings(qty, avg, pct);
+
+      return `
+        <section class="savings-calc-card" aria-label="Calculadora de ahorro en comisiones">
+          <div class="savings-calc-info">
+            <span class="section-eyebrow">Simulador de Rentabilidad Directa</span>
+            <h3>Calculadora de Ahorro Real (0% vs ${calc.pct}% Portales)</h3>
+            <p>Calculá cuánto dinero retenés en tu complejo evitando comisiones de Booking / Airbnb.</p>
+          </div>
+
+          <div class="savings-calc-controls">
+            <label class="field">
+              <span>Reservas directas / mes</span>
+              <input
+                type="number"
+                min="0"
+                max="500"
+                step="1"
+                value="${Number(qty)}"
+                class="mono"
+                data-action="calc-savings-input"
+                data-field="qty"
+              />
+            </label>
+            <label class="field">
+              <span>Estadía promedio (${escape(cur)})</span>
+              <input
+                type="number"
+                min="0"
+                step="1000"
+                value="${Number(avg)}"
+                class="mono"
+                data-action="calc-savings-input"
+                data-field="avg"
+              />
+            </label>
+          </div>
+
+          <div class="savings-calc-results">
+            <div class="calc-stat">
+              <small>Ahorro mensual en comisiones</small>
+              <strong class="mono" id="owner-calc-monthly">${escape(DataModels.formatCurrency(calc.monthlySaved, cur))}</strong>
+            </div>
+            <div class="calc-stat is-annual">
+              <small>Ahorro anual proyectado</small>
+              <strong class="mono" id="owner-calc-annual">${escape(DataModels.formatCurrency(calc.annualSaved, cur))}</strong>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
     function renderOwnerView(state, ui, cloudCreds) {
       const escape = DataModels.escapeHtml;
       if (!ui.ownerUnlocked) {
@@ -1053,6 +1123,8 @@
       else if (activeTab === 'settings') bodyHtml = renderSettingsTab(state, ui, cloudCreds);
       else bodyHtml = renderTimelineTab(state, ui);
 
+      const showSavingsCalc = activeTab === 'timeline' || activeTab === 'bookings';
+
       return `
         <section class="owner-view">
           <div class="owner-header-bar">
@@ -1071,6 +1143,8 @@
               </button>
             </div>
           </div>
+
+          ${showSavingsCalc ? renderCommissionSavingsCalculator(state, ui) : ''}
 
           <nav class="owner-tabs" aria-label="Secciones del panel de propietario">
             ${tabs
@@ -1093,6 +1167,7 @@
 
     return {
       buildOwnerWhatsAppMessage,
+      computeCommissionSavings,
       renderOwnerView
     };
   }

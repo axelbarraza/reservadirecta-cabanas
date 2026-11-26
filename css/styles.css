@@ -3,15 +3,15 @@
    ========================================================================== */
 
 :root {
-  --bg-linen: #FBF9F5;
+  --bg-linen: #F8F6F1;
   --bg-sand: #F2ECE1;
   --surface: #FFFFFF;
-  --pine: #1F3A2E;
-  --pine-deep: #162A21;
-  --pine-soft: rgba(31, 58, 46, 0.08);
-  --terracotta: #B85D3B;
-  --terracotta-deep: #96472A;
-  --terracotta-soft: rgba(184, 93, 59, 0.12);
+  --pine: #1B4332;
+  --pine-deep: #143326;
+  --pine-soft: rgba(27, 67, 50, 0.08);
+  --terracotta: #B4532A;
+  --terracotta-deep: #92401E;
+  --terracotta-soft: rgba(180, 83, 42, 0.12);
   --charcoal: #1E1B18;
   --muted: #5F5850;
   --border-soft: rgba(30, 27, 24, 0.10);
@@ -146,28 +146,77 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
   font-size: 0.74rem;
-  font-weight: 500;
-  background: var(--bg-sand);
-  color: var(--muted);
-  border: 1px solid var(--border-soft);
+  font-weight: 600;
+  background: var(--pine-soft);
+  color: var(--pine);
+  border: 1px solid rgba(27, 67, 50, 0.16);
 }
 
 .sync-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #8c8276;
+  background: var(--pine);
 }
 
-.sync-pill.is-supabase .sync-dot {
-  background: #2f7d4f;
+.sync-pill.is-supabase .sync-dot,
+.sync-pill.is-local .sync-dot {
+  background: #2D6A4F;
 }
 
 .sync-pill.is-connecting .sync-dot {
   background: var(--terracotta);
+}
+
+.demo-personal-banner {
+  background: var(--bg-sand);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.demo-banner-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.82rem;
+  color: var(--charcoal);
+}
+
+.demo-banner-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--terracotta);
+  flex-shrink: 0;
+}
+
+.demo-banner-close {
+  border: 0;
+  background: rgba(30, 27, 24, 0.06);
+  color: var(--muted);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.demo-banner-close:hover {
+  background: rgba(30, 27, 24, 0.14);
+  color: var(--charcoal);
 }
 
 .mode-switcher {
@@ -665,19 +714,75 @@ textarea {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.cabin-card:hover .cabin-media img {
+  transform: scale(1.03);
+}
+
+.cabin-media-top,
+.cabin-media-bottom {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.cabin-media-top {
+  top: 10px;
+}
+
+.cabin-media-bottom {
+  bottom: 10px;
+}
+
+.cabin-verified-badge,
+.cabin-savings-badge,
+.cabin-cap-badge {
+  backdrop-filter: blur(5px);
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.cabin-verified-badge {
+  background: rgba(248, 246, 241, 0.92);
+  color: var(--pine);
+  border: 1px solid rgba(27, 67, 50, 0.14);
+}
+
+.cabin-savings-badge {
+  background: rgba(180, 83, 42, 0.92);
+  color: #FFFFFF;
 }
 
 .cabin-cap-badge {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
   background: rgba(30, 27, 24, 0.78);
-  backdrop-filter: blur(4px);
-  color: #FBF9F5;
-  padding: 4px 10px;
+  color: #F8F6F1;
+}
+
+.cabin-zoom-btn {
+  pointer-events: auto;
+  border: 1px solid rgba(248, 246, 241, 0.35);
+  background: rgba(30, 27, 24, 0.72);
+  backdrop-filter: blur(5px);
+  color: #F8F6F1;
   border-radius: 999px;
-  font-size: 0.75rem;
+  padding: 4px 10px;
+  font-size: 0.71rem;
   font-weight: 600;
+  cursor: pointer;
+}
+
+.cabin-zoom-btn:hover {
+  background: var(--pine);
 }
 
 .cabin-body {
@@ -724,8 +829,16 @@ textarea {
 }
 
 .cabin-price-tag strong {
-  font-size: 1.05rem;
+  display: block;
+  font-size: 1.08rem;
   color: var(--charcoal);
+}
+
+.price-direct-note {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--pine);
 }
 
 .cabin-desc {
@@ -734,10 +847,21 @@ textarea {
   color: var(--muted);
 }
 
-.cabin-meta-row {
-  font-size: 0.82rem;
-  color: var(--charcoal);
+.cabin-specs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-bottom: 10px;
+}
+
+.spec-chip {
+  background: var(--bg-linen);
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--charcoal);
 }
 
 .amenities-row {
@@ -752,7 +876,7 @@ textarea {
   color: var(--charcoal);
   border-radius: 6px;
   padding: 4px 8px;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 500;
 }
 
@@ -2378,12 +2502,290 @@ textarea {
   }
 }
 
+/* ==========================================================================
+   Lightbox Modal, Owner Commission Calculator & Mobile Clearance Polish
+   ========================================================================== */
+
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(30, 27, 24, 0.68);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.lightbox-card {
+  width: 100%;
+  max-width: 780px;
+  background: var(--surface);
+  border: 1px solid var(--border-med);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+}
+
+.lightbox-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.lightbox-head h3 {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  color: var(--pine);
+}
+
+.lightbox-close {
+  border: 1px solid var(--border-med);
+  background: var(--bg-linen);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lightbox-media {
+  background: var(--bg-sand);
+  max-height: 62vh;
+  overflow: hidden;
+}
+
+.lightbox-media img {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: cover;
+}
+
+.lightbox-foot {
+  padding: 14px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg-linen);
+  border-top: 1px solid var(--border-soft);
+}
+
+.lightbox-toggle-row,
+.lightbox-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Owner Commission Savings Calculator */
+
+.savings-calc-card {
+  background: var(--surface);
+  border: 1px solid rgba(27, 67, 50, 0.22);
+  border-left: 4px solid var(--terracotta);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  align-items: center;
+}
+
+.savings-calc-info h3 {
+  margin: 2px 0 4px;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  color: var(--pine);
+  line-height: 1.15;
+}
+
+.savings-calc-info p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.savings-calc-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.savings-calc-controls .field {
+  margin-bottom: 0;
+}
+
+.savings-calc-results {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.calc-stat {
+  background: var(--bg-linen);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.calc-stat.is-annual {
+  background: var(--pine);
+  color: var(--bg-linen);
+  border-color: var(--pine);
+}
+
+.calc-stat small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.calc-stat.is-annual small {
+  color: rgba(248, 246, 241, 0.8);
+}
+
+.calc-stat strong {
+  display: block;
+  font-size: 1.15rem;
+  margin-top: 2px;
+  color: var(--terracotta-deep);
+}
+
+.calc-stat.is-annual strong {
+  color: #F8F6F1;
+}
+
+@media (max-width: 639px) {
+  .header-inner {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .brand-crest {
+    width: 32px;
+    height: 32px;
+  }
+  .brand-name {
+    font-size: 1.18rem;
+  }
+  .brand-sub {
+    font-size: 0.68rem;
+  }
+  .header-right {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .sync-pill {
+    padding: 3px 8px;
+    font-size: 0.68rem;
+  }
+  .header-checkin-btn {
+    padding: 5px 9px;
+    font-size: 0.74rem;
+  }
+  .mode-btn {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+  }
+  .demo-banner-inner {
+    padding: 6px 12px;
+    font-size: 0.75rem;
+  }
+  .main-container {
+    padding: 12px 12px 108px;
+  }
+  .site-footer {
+    padding: 20px 14px 84px;
+  }
+  .hero-section {
+    padding: 14px;
+    margin-bottom: 22px;
+    border-radius: var(--radius-md);
+  }
+  .hero-grid {
+    gap: 14px;
+  }
+  .hero-badge-row {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .badge-direct,
+  .badge-zero {
+    padding: 4px 9px;
+    font-size: 0.71rem;
+  }
+  .hero-kicker {
+    font-size: 0.72rem;
+    margin-bottom: 2px;
+  }
+  .hero-title {
+    font-size: 1.82rem;
+    margin-bottom: 6px;
+  }
+  .hero-tagline {
+    font-size: 0.88rem;
+    margin-bottom: 12px;
+    line-height: 1.42;
+  }
+  .hero-facts-grid {
+    gap: 7px;
+    margin-bottom: 14px;
+  }
+  .hero-fact {
+    padding: 7px 9px;
+  }
+  .fact-label {
+    font-size: 0.65rem;
+  }
+  .fact-value {
+    font-size: 0.8rem;
+  }
+  .hero-actions .btn {
+    flex: 1 1 auto;
+    padding: 10px 12px;
+    font-size: 0.83rem;
+  }
+  .hero-photo {
+    aspect-ratio: 16 / 9;
+    max-height: 155px;
+  }
+  .hero-photo-caption {
+    padding: 7px 10px;
+    font-size: 0.72rem;
+  }
+  .confirm-secondary-row {
+    grid-template-columns: 1fr;
+  }
+  .concierge-root {
+    right: 12px;
+    bottom: 12px;
+  }
+  .concierge-fab {
+    padding: 9px 13px;
+    font-size: 0.78rem;
+  }
+  .savings-calc-controls,
+  .savings-calc-results {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (min-width: 960px) {
   .header-inner {
     padding: 14px 24px;
   }
   .main-container {
-    padding: 28px 24px 86px;
+    padding: 28px 24px 96px;
   }
   .hero-section {
     padding: 34px 36px;
@@ -2405,5 +2807,9 @@ textarea {
   }
   .form-grid-4 {
     grid-template-columns: repeat(4, 1fr);
+  }
+  .savings-calc-card {
+    grid-template-columns: 1.1fr 1fr 1.1fr;
+    gap: 18px;
   }
 }

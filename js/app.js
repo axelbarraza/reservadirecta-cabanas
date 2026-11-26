@@ -62,6 +62,11 @@
     highlightedBookingId: '',
     icalDraftText: '',
     editingUnitId: '',
+    demoBannerDismissed: false,
+    lightboxUnitId: '',
+    lightboxShowSvg: false,
+    calcBookingsPerMonth: 8,
+    calcAvgBookingValue: firstActiveUnit ? Math.round((Number(firstActiveUnit.baseRate) || 95000) * 3) : 285000,
     syncStatus: cloudClient.isEnabled ? 'connecting' : 'local',
     toastMessage: '',
     toastType: 'info'
@@ -144,17 +149,37 @@
     ta.remove();
   }
 
+  function renderDemoBanner() {
+    const isCustomDemo = Boolean(urlParams.n) && !Boolean(urlParams.lic) && !Boolean(state.complex.licenseToken);
+    if (!isCustomDemo || ui.demoBannerDismissed) return '';
+    const escape = DataModels.escapeHtml;
+    return `
+      <div class="demo-personal-banner" role="region" aria-label="Aviso de demo personalizada">
+        <div class="demo-banner-inner">
+          <span class="demo-banner-copy">
+            <span class="demo-banner-dot" aria-hidden="true"></span>
+            Demo personalizada para <strong>${escape(state.complex.name)}</strong> · Motor 0% comisión listo para activar
+          </span>
+          <button
+            type="button"
+            class="demo-banner-close"
+            data-action="dismiss-demo-banner"
+            aria-label="Cerrar aviso"
+          >✕</button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderHeader() {
     const escape = DataModels.escapeHtml;
     const c = state.complex;
     const syncLabel =
       ui.syncStatus === 'supabase'
-        ? 'Nube Sincronizada'
+        ? '✓ Nube Activa · 0% Comisión'
         : ui.syncStatus === 'connecting'
-        ? 'Sincronizando...'
-        : ui.syncStatus === 'offline_fallback'
-        ? 'Offline (Local)'
-        : 'Modo Local / PWA';
+        ? 'Sincronizando Nube...'
+        : '✓ Reserva Directa · 0% Comisión';
 
     return `
       <header class="top-header">
@@ -168,7 +193,7 @@
           </a>
 
           <div class="header-right">
-            <span class="sync-pill is-${escape(ui.syncStatus)}" title="Estado de almacenamiento y sincronización">
+            <span class="sync-pill is-${escape(ui.syncStatus)}" title="Estado de reserva directa y sincronización">
               <i class="sync-dot" aria-hidden="true"></i>
               ${escape(syncLabel)}
             </span>
@@ -253,6 +278,7 @@
     rootEl.innerHTML = `
       <div class="app-shell" id="top">
         ${renderHeader()}
+        ${renderDemoBanner()}
         <main class="main-container">
           ${mainHtml}
         </main>
@@ -444,6 +470,64 @@
       ui.lastCreatedCheckinId = '';
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (action === 'dismiss-demo-banner') {
+      ui.demoBannerDismissed = true;
+      render();
+      return;
+    }
+
+    if (action === 'open-cabin-lightbox') {
+      ui.lightboxUnitId = btn.dataset.unitId || '';
+      ui.lightboxShowSvg = false;
+      render();
+      return;
+    }
+
+    if (action === 'close-cabin-lightbox') {
+      ui.lightboxUnitId = '';
+      render();
+      return;
+    }
+
+    if (action === 'close-cabin-lightbox-backdrop') {
+      if (event.target === btn) {
+        ui.lightboxUnitId = '';
+        render();
+      }
+      return;
+    }
+
+    if (action === 'set-lightbox-mode') {
+      ui.lightboxShowSvg = btn.dataset.svg === '1';
+      render();
+      return;
+    }
+
+    if (action === 'select-unit-from-lightbox') {
+      const unitId = btn.dataset.unitId;
+      ui.lightboxUnitId = '';
+      if (unitId && unitId !== ui.selectedUnitId) {
+        ui.selectedUnitId = unitId;
+        ui.checkIn = '';
+        ui.checkOut = '';
+        ui.lastCreatedBookingId = '';
+      }
+      render();
+      const ws = document.getElementById('booking-workspace');
+      if (ws) ws.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    if (action === 'download-booking-voucher') {
+      const bk = state.bookings.find((b) => b.id === btn.dataset.bookingId);
+      if (!bk) return;
+      const unit = state.units.find((u) => u.id === bk.unitId);
+      const htmlDoc = BookingFlow.buildBookingVoucherHtml(bk, unit, state.complex);
+      downloadTextFile(`Voucher_${bk.code}.html`, htmlDoc, 'text/html;charset=utf-8');
+      showToast(`Voucher_${bk.code}.html descargado.`, 'success');
       return;
     }
 
@@ -795,6 +879,25 @@
     if (action === 'owner-search-bookings') {
       ui.ownerBookingSearch = el.value;
       render();
+      return;
+    }
+
+    if (action === 'calc-savings-input') {
+      const field = el.dataset.field;
+      const val = Math.max(0, Number(el.value) || 0);
+      if (field === 'qty') ui.calcBookingsPerMonth = val;
+      else if (field === 'avg') ui.calcAvgBookingValue = val;
+
+      const calc = OwnerPanel.computeCommissionSavings(
+        ui.calcBookingsPerMonth,
+        ui.calcAvgBookingValue,
+        Number(state.complex.directSavingsPct) || 18
+      );
+      const cur = state.complex.currency || 'ARS';
+      const monthEl = document.getElementById('owner-calc-monthly');
+      const yearEl = document.getElementById('owner-calc-annual');
+      if (monthEl) monthEl.textContent = DataModels.formatCurrency(calc.monthlySaved, cur);
+      if (yearEl) yearEl.textContent = DataModels.formatCurrency(calc.annualSaved, cur);
     }
   }
 
@@ -1226,6 +1329,12 @@
     document.addEventListener('change', handleChange);
     document.addEventListener('input', handleInput);
     document.addEventListener('submit', handleSubmit);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && ui.lightboxUnitId) {
+        ui.lightboxUnitId = '';
+        render();
+      }
+    });
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();

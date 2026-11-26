@@ -1,5 +1,5 @@
 /* ReservaDirecta Cabañas — Offline-First Service Worker */
-const CACHE_NAME = 'rd-cabanas-v1';
+const CACHE_NAME = 'rd-cabanas-v2';
 const APP_SHELL = [
   './',
   './index.html',
