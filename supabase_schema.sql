@@ -221,3 +221,39 @@ CREATE POLICY "checkins_insert_all" ON public.checkins
 DROP POLICY IF EXISTS "checkins_update_all" ON public.checkins;
 CREATE POLICY "checkins_update_all" ON public.checkins
   FOR UPDATE USING (char_length(complex_slug) > 0) WITH CHECK (char_length(complex_slug) > 0);
+
+-- 6. Usuarios y Equipo del Complejo (Propietarios / Recepción)
+CREATE TABLE IF NOT EXISTS public.app_users (
+  id            TEXT NOT NULL,
+  complex_slug  TEXT NOT NULL REFERENCES public.complexes(slug) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  email         TEXT NOT NULL,
+  role          TEXT NOT NULL DEFAULT 'owner' CHECK (role IN ('owner', 'reception')),
+  password_hash TEXT NOT NULL DEFAULT '',
+  salt          TEXT NOT NULL DEFAULT '',
+  active        BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (complex_slug, id),
+  UNIQUE (email)
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_users_complex_email
+  ON public.app_users (complex_slug, email);
+
+ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "app_users_select_all" ON public.app_users;
+CREATE POLICY "app_users_select_all" ON public.app_users
+  FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "app_users_insert_all" ON public.app_users;
+CREATE POLICY "app_users_insert_all" ON public.app_users
+  FOR INSERT WITH CHECK (char_length(complex_slug) > 0 AND char_length(email) > 3);
+
+DROP POLICY IF EXISTS "app_users_update_all" ON public.app_users;
+CREATE POLICY "app_users_update_all" ON public.app_users
+  FOR UPDATE USING (char_length(complex_slug) > 0) WITH CHECK (char_length(complex_slug) > 0);
+
+DROP POLICY IF EXISTS "app_users_delete_all" ON public.app_users;
+CREATE POLICY "app_users_delete_all" ON public.app_users
+  FOR DELETE USING (char_length(complex_slug) > 0);

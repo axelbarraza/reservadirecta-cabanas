@@ -4,10 +4,17 @@
 (function (root) {
   'use strict';
 
-  const { DataModels, CloudAdapter, CalendarEngine, BookingFlow, OwnerPanel } = root.RD;
+  const { DataModels, CloudAdapter, CalendarEngine, AuthManager, BookingFlow, OwnerPanel } = root.RD;
 
   let urlParams = CloudAdapter.parseQueryParams();
-  let state = CloudAdapter.loadLocalState(urlParams);
+  let activeSession = AuthManager.getSession();
+  let state = activeSession
+    ? CloudAdapter.loadStateBySlug(activeSession.tenantSlug, {
+        tenantSlug: activeSession.tenantSlug,
+        complexName: activeSession.complexName,
+        name: activeSession.name
+      })
+    : CloudAdapter.loadLocalState(urlParams);
   let cloudCreds = CloudAdapter.getSupabaseCredentials(state.complex.slug, urlParams);
   let cloudClient = CloudAdapter.createCloudClient(cloudCreds);
   let deferredInstallPrompt = null;
@@ -33,6 +40,9 @@
     mode: 'guest', // 'guest' | 'owner'
     guestTab: urlParams.view === 'checkin' ? 'checkin' : 'catalog',
     guestFilter: 0,
+    searchCheckIn: '',
+    searchCheckOut: '',
+    searchGuests: 2,
     selectedUnitId: firstActiveUnit ? firstActiveUnit.id : '',
     calendarMonthOffset: 0,
     checkIn: '',
@@ -50,12 +60,17 @@
     conciergeMessages: [
       {
         role: 'bot',
-        text: `¡Hola! Soy el Concierge de **${state.complex.name}**. Consultame sobre horarios de check-in/out, mascotas, WiFi, leña/parrilla, seña o cómo llegar.`
+        text: `¡Hola! Soy el asistente de **${state.complex.name}**. Consultame sobre horarios, mascotas, WiFi, leña/parrilla, seña o cómo llegar.`
       }
     ],
-    ownerUnlocked: loadSessionUnlocked(state.complex.slug),
+    currentUser: activeSession,
+    authModalOpen: false,
+    authTab: 'login',
+    authError: '',
+    authDraftEmail: urlParams.email || '',
+    ownerUnlocked: Boolean(activeSession) || loadSessionUnlocked(state.complex.slug),
     pinError: '',
-    ownerTab: 'timeline',
+    ownerTab: 'calendar',
     timelineOffset: 0,
     ownerBookingFilter: 'all',
     ownerBookingSearch: '',
@@ -71,6 +86,29 @@
     toastMessage: '',
     toastType: 'info'
   };
+
+  function switchWorkspace(nextState, session) {
+    state = nextState;
+    ui.currentUser = session || null;
+    cloudCreds = CloudAdapter.getSupabaseCredentials(state.complex.slug, urlParams);
+    cloudClient = CloudAdapter.createCloudClient(cloudCreds);
+    const activeUnit = (state.units || []).find((u) => u.active !== false) || state.units[0];
+    ui.selectedUnitId = activeUnit ? activeUnit.id : '';
+    ui.checkIn = '';
+    ui.checkOut = '';
+    ui.lastCreatedBookingId = '';
+    ui.lastCreatedCheckinId = '';
+    ui.editingUnitId = '';
+    ui.highlightedBookingId = '';
+    ui.calcAvgBookingValue = activeUnit ? Math.round((Number(activeUnit.baseRate) || 95000) * 3) : 285000;
+    ui.conciergeMessages = [
+      {
+        role: 'bot',
+        text: `¡Hola! Soy el asistente de **${state.complex.name}**. Consultame sobre horarios, mascotas, WiFi, leña/parrilla, seña o cómo llegar.`
+      }
+    ];
+    ui.syncStatus = cloudClient.isEnabled ? 'connecting' : 'local';
+  }
 
   let toastTimer = null;
 
@@ -174,56 +212,45 @@
   function renderHeader() {
     const escape = DataModels.escapeHtml;
     const c = state.complex;
-    const syncLabel =
-      ui.syncStatus === 'supabase'
-        ? '✓ Nube Activa · 0% Comisión'
-        : ui.syncStatus === 'connecting'
-        ? 'Sincronizando Nube...'
-        : '✓ Reserva Directa · 0% Comisión';
+    const isCabinsActive = ui.mode === 'guest' && ui.guestTab !== 'checkin';
+    const isCheckinActive = ui.mode === 'guest' && ui.guestTab === 'checkin';
+    const isOwnerActive = ui.mode === 'owner';
+    const accountBtnLabel =
+      ui.mode === 'owner'
+        ? 'Cuenta'
+        : ui.ownerUnlocked
+        ? 'Panel Dueño'
+        : 'Cuenta / Dueños';
 
     return `
       <header class="top-header">
         <div class="header-inner">
           <a href="#top" class="brand-lockup" data-action="go-home">
-            <img src="./assets/icon.svg" alt="" class="brand-crest" width="38" height="38" />
-            <div>
+            <img src="./assets/icon.svg" alt="" class="brand-crest" width="36" height="36" />
+            <div class="brand-text">
               <strong class="brand-name">${escape(c.name)}</strong>
               <span class="brand-sub">${escape(c.city || 'Reserva Directa')}</span>
             </div>
           </a>
 
-          <div class="header-right">
-            <span class="sync-pill is-${escape(ui.syncStatus)}" title="Estado de reserva directa y sincronización">
-              <i class="sync-dot" aria-hidden="true"></i>
-              ${escape(syncLabel)}
-            </span>
-
-            ${
-              ui.mode === 'guest'
-                ? `<button
-                    type="button"
-                    class="btn btn-outline btn-sm header-checkin-btn ${ui.guestTab === 'checkin' ? 'is-active' : ''}"
-                    data-action="switch-guest-tab"
-                    data-tab="${ui.guestTab === 'checkin' ? 'catalog' : 'checkin'}"
-                  >${ui.guestTab === 'checkin' ? 'Ver Cabañas' : 'Check-In Digital'}</button>`
-                : ''
-            }
-
-            <div class="mode-switcher" role="group" aria-label="Cambiar entre Vista Huésped y Modo Dueño">
-              <button
-                type="button"
-                class="mode-btn ${ui.mode === 'guest' ? 'is-active' : ''}"
-                data-action="switch-mode"
-                data-mode="guest"
-              >Vista Huésped</button>
-              <button
-                type="button"
-                class="mode-btn ${ui.mode === 'owner' ? 'is-active' : ''}"
-                data-action="switch-mode"
-                data-mode="owner"
-              >Modo Dueño ${ui.ownerUnlocked ? '🔓' : '🔒'}</button>
-            </div>
-          </div>
+          <nav class="header-nav" aria-label="Navegación principal">
+            <button
+              type="button"
+              class="nav-pill-btn ${isCabinsActive ? 'is-active' : ''}"
+              data-action="nav-cabins"
+            >${ui.mode === 'owner' ? 'Vista Huésped' : 'Cabañas'}</button>
+            <button
+              type="button"
+              class="nav-pill-btn ${isCheckinActive ? 'is-active' : ''}"
+              data-action="switch-guest-tab"
+              data-tab="checkin"
+            >Mi Reserva</button>
+            <button
+              type="button"
+              class="nav-pill-btn nav-pill-account ${isOwnerActive ? 'is-active' : ''}"
+              data-action="nav-account-or-owner"
+            >${escape(accountBtnLabel)}</button>
+          </nav>
         </div>
       </header>
     `;
@@ -237,12 +264,12 @@
         <div class="footer-inner">
           <div>
             <strong class="footer-brand">${escape(c.name)}</strong>
-            <p class="footer-copy">Motor de Reservas Directas 0% Comisión · Calendario Multi-Cabaña & iCal.</p>
+            <p class="footer-copy">Reservas directas 0% comisión · ${escape(c.city || 'Patagonia')}</p>
           </div>
           <div class="footer-actions">
             ${
               deferredInstallPrompt
-                ? `<button type="button" class="btn btn-outline btn-sm" data-action="install-pwa">Instalar App (PWA)</button>`
+                ? `<button type="button" class="btn btn-outline btn-sm" data-action="install-pwa">Instalar App</button>`
                 : ''
             }
             ${
@@ -250,7 +277,7 @@
                 ? `<a href="${escape(DataModels.sanitizeUrl(c.mapsUrl))}" target="_blank" rel="noopener noreferrer" class="btn-link">Google Maps</a>`
                 : ''
             }
-            <button type="button" class="btn-link" data-action="switch-mode" data-mode="owner">Acceso Propietario</button>
+            <button type="button" class="btn-link" data-action="open-auth-modal">Cuenta & Propietarios</button>
           </div>
         </div>
       </footer>
@@ -284,6 +311,7 @@
         </main>
         ${renderFooter()}
       </div>
+      ${AuthManager.renderAuthModal(state, ui, urlParams)}
       <div id="toast-container" aria-live="polite"></div>
     `;
 
@@ -378,12 +406,102 @@
     if (!btn) return;
     const action = btn.dataset.action;
 
-    if (action === 'go-home') {
+    if (action === 'go-home' || action === 'nav-cabins') {
       event.preventDefault();
       ui.mode = 'guest';
       ui.guestTab = 'catalog';
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (action === 'nav-account-or-owner') {
+      if (ui.mode === 'owner' || !ui.ownerUnlocked) {
+        ui.authModalOpen = true;
+        ui.authError = '';
+        if (!ui.currentUser) ui.authTab = 'login';
+        render();
+      } else {
+        ui.mode = 'owner';
+        ui.pinError = '';
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (action === 'open-auth-modal') {
+      ui.authModalOpen = true;
+      ui.authError = '';
+      if (!ui.currentUser) ui.authTab = 'login';
+      render();
+      return;
+    }
+
+    if (action === 'close-auth-modal') {
+      ui.authModalOpen = false;
+      ui.authError = '';
+      render();
+      return;
+    }
+
+    if (action === 'close-auth-backdrop') {
+      if (event.target === btn) {
+        ui.authModalOpen = false;
+        ui.authError = '';
+        render();
+      }
+      return;
+    }
+
+    if (action === 'switch-auth-tab') {
+      ui.authTab = btn.dataset.tab === 'register' ? 'register' : 'login';
+      ui.authError = '';
+      render();
+      return;
+    }
+
+    if (action === 'auth-go-owner') {
+      ui.authModalOpen = false;
+      ui.mode = 'owner';
+      ui.ownerUnlocked = true;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (action === 'auth-demo-owner') {
+      ui.authModalOpen = false;
+      ui.authError = '';
+      ui.mode = 'owner';
+      ui.pinError = '';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (action === 'auth-logout') {
+      AuthManager.logout();
+      saveSessionUnlocked(state.complex.slug, false);
+      const demoState = CloudAdapter.loadLocalState(urlParams);
+      switchWorkspace(demoState, null);
+      ui.ownerUnlocked = false;
+      ui.authModalOpen = false;
+      ui.authTab = 'login';
+      ui.authError = '';
+      ui.authDraftEmail = urlParams.email || '';
+      ui.mode = 'guest';
+      ui.guestTab = 'catalog';
+      showToast('Sesión cerrada.', 'info');
+      render();
+      return;
+    }
+
+    if (action === 'reset-catalog-filters') {
+      ui.guestFilter = 0;
+      ui.searchCheckIn = '';
+      ui.searchCheckOut = '';
+      render();
       return;
     }
 
@@ -816,6 +934,19 @@
       return;
     }
 
+    if (action === 'owner-remove-team-user') {
+      const targetUserId = btn.dataset.userId || '';
+      const activeUserId = ui.currentUser ? ui.currentUser.userId : '';
+      const res = AuthManager.removeTeamUser(state.complex.slug, targetUserId, activeUserId, cloudCreds);
+      if (!res.ok) {
+        showToast(res.error || 'No se pudo quitar el usuario.', 'error');
+        return;
+      }
+      showToast('Usuario quitado del equipo.', 'info');
+      render();
+      return;
+    }
+
     if (action === 'install-pwa' && deferredInstallPrompt) {
       deferredInstallPrompt.prompt();
       deferredInstallPrompt.userChoice.finally(() => {
@@ -907,6 +1038,125 @@
     event.preventDefault();
     const action = form.dataset.action;
     const fd = new FormData(form);
+
+    if (action === 'hero-search-submit') {
+      const searchIn = String(fd.get('searchCheckIn') || '').trim();
+      const searchOut = String(fd.get('searchCheckOut') || '').trim();
+      const searchGuests = Math.max(1, Number(fd.get('searchGuests')) || 2);
+
+      ui.searchGuests = searchGuests;
+      ui.draftGuestsCount = searchGuests;
+      ui.guestFilter = searchGuests;
+
+      const activeUnits = (state.units || []).filter((u) => u.active !== false);
+      if (searchIn && searchOut) {
+        if (CalendarEngine.diffNights(searchIn, searchOut) <= 0) {
+          showToast('La fecha de salida debe ser posterior a la entrada.', 'error');
+          return;
+        }
+        const todayIso = CalendarEngine.getTodayISO();
+        if (searchIn < todayIso) {
+          showToast('Elegí una fecha de entrada desde hoy en adelante.', 'error');
+          return;
+        }
+
+        ui.searchCheckIn = searchIn;
+        ui.searchCheckOut = searchOut;
+
+        const matching = activeUnits.filter(
+          (u) =>
+            (Number(u.maxGuests) || 1) >= searchGuests &&
+            !CalendarEngine.hasConflictInRange(u.id, searchIn, searchOut, state).conflict
+        );
+
+        if (matching.length > 0) {
+          ui.selectedUnitId = matching[0].id;
+          ui.checkIn = searchIn;
+          ui.checkOut = searchOut;
+          ui.lastCreatedBookingId = '';
+
+          const todayDate = CalendarEngine.parseISODate(todayIso);
+          const inDate = CalendarEngine.parseISODate(searchIn);
+          if (todayDate && inDate) {
+            const monthDiff =
+              (inDate.getFullYear() - todayDate.getFullYear()) * 12 +
+              (inDate.getMonth() - todayDate.getMonth());
+            ui.calendarMonthOffset = Math.max(0, monthDiff);
+          }
+          showToast(`${matching.length} ${matching.length === 1 ? 'cabaña disponible' : 'cabañas disponibles'} para tus fechas.`, 'success');
+        } else {
+          ui.checkIn = '';
+          ui.checkOut = '';
+          showToast('No hay unidades libres para todo ese rango.', 'info');
+        }
+      } else {
+        ui.searchCheckIn = '';
+        ui.searchCheckOut = '';
+        const fitUnit = activeUnits.find((u) => (Number(u.maxGuests) || 1) >= searchGuests);
+        if (fitUnit) ui.selectedUnitId = fitUnit.id;
+      }
+
+      render();
+      const targetId = searchIn && searchOut ? 'booking-workspace' : 'cabins-catalog';
+      const el = document.getElementById(targetId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    if (action === 'auth-register-submit') {
+      const email = String(fd.get('email') || '').trim();
+      ui.authDraftEmail = email;
+      const res = AuthManager.registerAccount(
+        {
+          name: fd.get('name'),
+          email,
+          password: fd.get('password'),
+          complexName: fd.get('complexName'),
+          city: fd.get('city'),
+          whatsapp: fd.get('whatsapp')
+        },
+        cloudCreds
+      );
+      if (!res.ok) {
+        ui.authError = res.error || 'No se pudo crear la cuenta.';
+        render();
+        return;
+      }
+      switchWorkspace(res.state, res.session);
+      ui.authModalOpen = false;
+      ui.authError = '';
+      ui.ownerUnlocked = true;
+      ui.mode = 'owner';
+      ui.ownerTab = 'calendar';
+      saveSessionUnlocked(state.complex.slug, true);
+      showToast(`Bienvenido/a ${res.user.name} · Complejo "${state.complex.name}" creado.`, 'success');
+      render();
+      return;
+    }
+
+    if (action === 'auth-login-submit') {
+      const email = String(fd.get('email') || '').trim();
+      const password = String(fd.get('password') || '');
+      ui.authDraftEmail = email;
+      AuthManager.loginAccount({ email, password }, cloudCreds).then((res) => {
+        if (!res.ok) {
+          ui.authError = res.error || 'Credenciales inválidas.';
+          render();
+          return;
+        }
+        switchWorkspace(res.state, res.session);
+        ui.authModalOpen = false;
+        ui.authError = '';
+        ui.ownerUnlocked = true;
+        ui.mode = 'owner';
+        ui.ownerTab = 'calendar';
+        saveSessionUnlocked(state.complex.slug, true);
+        showToast(`Sesión iniciada: ${res.user.name}`, 'success');
+        render();
+        syncRemotePull();
+      });
+      return;
+    }
 
     if (action === 'submit-guest-booking') {
       const unit = state.units.find((u) => u.id === ui.selectedUnitId);
@@ -1292,6 +1542,29 @@
       return;
     }
 
+    if (action === 'owner-add-team-user') {
+      const res = AuthManager.addTeamUser(
+        state.complex.slug,
+        {
+          name: fd.get('name'),
+          email: fd.get('email'),
+          password: fd.get('password'),
+          role: fd.get('role'),
+          complexName: state.complex.name,
+          city: state.complex.city,
+          whatsapp: state.complex.whatsapp
+        },
+        cloudCreds
+      );
+      if (!res.ok) {
+        showToast(res.error || 'No se pudo agregar el usuario.', 'error');
+        return;
+      }
+      showToast(`Usuario "${res.user.name}" agregado al equipo.`, 'success');
+      render();
+      return;
+    }
+
     if (action === 'owner-save-supabase') {
       const sbUrl = String(fd.get('sbUrl') || '').trim();
       const sbKey = String(fd.get('sbKey') || '').trim();
@@ -1330,9 +1603,15 @@
     document.addEventListener('input', handleInput);
     document.addEventListener('submit', handleSubmit);
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && ui.lightboxUnitId) {
-        ui.lightboxUnitId = '';
-        render();
+      if (e.key === 'Escape') {
+        if (ui.authModalOpen) {
+          ui.authModalOpen = false;
+          ui.authError = '';
+          render();
+        } else if (ui.lightboxUnitId) {
+          ui.lightboxUnitId = '';
+          render();
+        }
       }
     });
 

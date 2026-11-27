@@ -143,7 +143,7 @@
     return `En **${c.name}** (${c.city}):\n• Check-In **${c.checkInTime} hs** / Check-Out **${c.checkOutTime} hs**\n• Seña **${c.depositPct}%** (Alias \`${c.alias || '-'}\`)\n• Mascotas: ${c.petsAllowed ? 'Permitidas con aviso' : 'No permitidas'}\n\n¿Querés preguntarme algo específico sobre WiFi, parrilla, cancelación o cómo llegar? También podés escribirnos directo al WhatsApp +${c.whatsapp}.`;
   }
 
-  function renderHero(state) {
+  function renderHero(state, ui) {
     const c = state.complex;
     const escape = DataModels.escapeHtml;
     const heroFallback = DataModels.getCabinFallbackSvg(
@@ -151,50 +151,27 @@
       0
     );
     const heroSrc = DataModels.sanitizeUrl(c.heroPhotoUrl, heroFallback);
-    const petsText = c.petsAllowed ? 'Mascotas bienvenidas' : 'Sin mascotas';
+    const todayIso = CalendarEngine.getTodayISO();
+    const maxCap = Math.max(2, state.units.reduce((m, u) => Math.max(m, Number(u.maxGuests) || 2), 2));
+    const searchIn = (ui && ui.searchCheckIn) || '';
+    const searchOut = (ui && ui.searchCheckOut) || '';
+    const searchGuests = Number(ui && ui.searchGuests) || 2;
+    const petsLabel = c.petsAllowed ? 'Acepta mascotas' : 'Sin mascotas';
 
     return `
       <section class="hero-section">
-        <div class="hero-grid">
+        <div class="hero-editorial">
           <div class="hero-copy">
-            <div class="hero-badge-row">
-              <span class="badge-direct">
-                <span class="badge-dot" aria-hidden="true"></span>
-                Reserva Directa · Ahorrá hasta ${Number(c.directSavingsPct) || 18}% vs portales
-              </span>
-              <span class="badge-zero">0% Comisión</span>
-            </div>
-            <p class="hero-kicker">${escape(c.city || 'Patagonia Argentina')}</p>
+            <p class="hero-kicker">${escape(c.city || 'Patagonia')}</p>
             <h1 class="hero-title">${escape(c.name)}</h1>
-            <p class="hero-tagline">${escape(c.tagline || 'Refugios boutique rodeados de bosque nativo y calma patagónica.')}</p>
-
-            <div class="hero-facts-grid" aria-label="Información rápida del complejo">
-              <div class="hero-fact">
-                <span class="fact-label">Check-In</span>
-                <strong class="fact-value mono">${escape(c.checkInTime)} hs</strong>
-              </div>
-              <div class="hero-fact">
-                <span class="fact-label">Check-Out</span>
-                <strong class="fact-value mono">${escape(c.checkOutTime)} hs</strong>
-              </div>
-              <div class="hero-fact">
-                <span class="fact-label">Mascotas</span>
-                <strong class="fact-value">${escape(petsText)}</strong>
-              </div>
-              <div class="hero-fact">
-                <span class="fact-label">Estacionamiento</span>
-                <strong class="fact-value">Privado incluido</strong>
-              </div>
-            </div>
-
-            <div class="hero-actions">
-              <a href="#booking-workspace" class="btn btn-primary" data-action="scroll-to-booking">
-                Ver disponibilidad y tarifas
-              </a>
-              <button type="button" class="btn btn-secondary" data-action="switch-guest-tab" data-tab="checkin">
-                Check-In Digital Pre-Llegada
-              </button>
-            </div>
+            <p class="hero-tagline">Reservá directo con nosotros — sin comisiones de portales</p>
+            <p class="hero-meta-line">
+              <span>Check-In ${escape(c.checkInTime)} hs</span>
+              <span aria-hidden="true">·</span>
+              <span>Check-Out ${escape(c.checkOutTime)} hs</span>
+              <span aria-hidden="true">·</span>
+              <span>${escape(petsLabel)}</span>
+            </p>
           </div>
 
           <div class="hero-visual">
@@ -206,13 +183,32 @@
                 loading="eager"
                 onerror="this.onerror=null;this.src='${escape(heroFallback)}';"
               />
-              <div class="hero-photo-caption">
-                <span>Tarifa directa garantizada</span>
-                <span class="mono">Seña ${Number(c.depositPct) || 30}% · Transferencia</span>
-              </div>
             </div>
           </div>
         </div>
+
+        <form class="hero-search-bar" data-action="hero-search-submit" aria-label="Buscar disponibilidad">
+          <label class="search-field">
+            <span>Entrada</span>
+            <input type="date" name="searchCheckIn" min="${todayIso}" value="${escape(searchIn)}" />
+          </label>
+          <label class="search-field">
+            <span>Salida</span>
+            <input type="date" name="searchCheckOut" min="${todayIso}" value="${escape(searchOut)}" />
+          </label>
+          <label class="search-field">
+            <span>Huéspedes</span>
+            <select name="searchGuests">
+              ${Array.from({ length: maxCap }, (_, idx) => {
+                const n = idx + 1;
+                return `<option value="${n}" ${searchGuests === n ? 'selected' : ''}>${n} ${n === 1 ? 'huésped' : 'huéspedes'}</option>`;
+              }).join('')}
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary hero-search-btn">
+            Ver disponibilidad
+          </button>
+        </form>
       </section>
     `;
   }
@@ -222,13 +218,31 @@
     const cur = state.complex.currency || 'ARS';
     const minGuests = Number(ui.guestFilter) || 0;
     const activeUnits = (state.units || []).filter((u) => u.active !== false);
-    const filtered = activeUnits.filter((u) => (Number(u.maxGuests) || 1) >= minGuests);
+    const hasDateFilter = Boolean(
+      ui.searchCheckIn &&
+        ui.searchCheckOut &&
+        CalendarEngine.diffNights(ui.searchCheckIn, ui.searchCheckOut) > 0
+    );
+
+    const filtered = activeUnits.filter((u) => {
+      if ((Number(u.maxGuests) || 1) < minGuests) return false;
+      if (hasDateFilter) {
+        const conflict = CalendarEngine.hasConflictInRange(
+          u.id,
+          ui.searchCheckIn,
+          ui.searchCheckOut,
+          state
+        );
+        if (conflict.conflict) return false;
+      }
+      return true;
+    });
 
     const filterBtns = [
       { val: 0, label: 'Todas' },
-      { val: 2, label: '2+ huéspedes' },
-      { val: 4, label: '4+ huéspedes' },
-      { val: 6, label: '6+ huéspedes' }
+      { val: 2, label: '2+ hués.' },
+      { val: 4, label: '4+ hués.' },
+      { val: 6, label: '6+ hués.' }
     ]
       .map(
         (f) => `
@@ -241,19 +255,28 @@
       )
       .join('');
 
-    const directPct = Number(state.complex.directSavingsPct) || 18;
     const cardsHtml =
       filtered.length === 0
-        ? `<div class="empty-card"><p>No hay cabañas activas para esa capacidad. Probá seleccionando "Todas".</p></div>`
+        ? `
+          <div class="empty-card">
+            <p>${
+              hasDateFilter
+                ? `No hay unidades disponibles para todo el rango del ${escape(CalendarEngine.formatShortDate(ui.searchCheckIn))} al ${escape(CalendarEngine.formatShortDate(ui.searchCheckOut))}.`
+                : 'No hay cabañas activas para esa capacidad.'
+            }</p>
+            <button type="button" class="btn btn-outline btn-sm" data-action="reset-catalog-filters">
+              Ver todas las cabañas
+            </button>
+          </div>`
         : filtered
             .map((unit, idx) => {
               const fallbackSvg = DataModels.getCabinFallbackSvg(unit, idx);
               const photoSrc = DataModels.sanitizeUrl(unit.photoUrl, fallbackSvg);
               const isSelected = ui.selectedUnitId === unit.id;
-              const amenitiesHtml = (unit.amenities || [])
-                .slice(0, 5)
-                .map((am) => `<span class="amenity-pill">${escape(am)}</span>`)
-                .join('');
+              const shortHighlights = [
+                unit.beds || `${unit.maxGuests} plazas`,
+                ...(unit.amenities || []).slice(0, 2)
+              ].slice(0, 3);
 
               return `
                 <article class="cabin-card ${isSelected ? 'is-selected' : ''}" data-unit-id="${escape(unit.id)}">
@@ -264,40 +287,29 @@
                       loading="lazy"
                       onerror="this.onerror=null;this.src='${escape(fallbackSvg)}';"
                     />
-                    <div class="cabin-media-top">
-                      <span class="cabin-verified-badge">★ 5.0 Reserva Directa</span>
-                      <span class="cabin-savings-badge">Hasta ${directPct}% menos que portales</span>
-                    </div>
-                    <div class="cabin-media-bottom">
-                      <span class="cabin-cap-badge">${Number(unit.maxGuests)} hués. · ${Number(unit.areaSqm) || 45} m²</span>
-                      <button
-                        type="button"
-                        class="cabin-zoom-btn"
-                        data-action="open-cabin-lightbox"
-                        data-unit-id="${escape(unit.id)}"
-                        aria-label="Ampliar vista de ${escape(unit.name)}"
-                      >Ampliar foto</button>
-                    </div>
+                    <span class="cabin-cap-badge">${Number(unit.maxGuests)} hués. · ${Number(unit.areaSqm) || 45} m²</span>
+                    <button
+                      type="button"
+                      class="cabin-zoom-btn"
+                      data-action="open-cabin-lightbox"
+                      data-unit-id="${escape(unit.id)}"
+                      aria-label="Ampliar foto de ${escape(unit.name)}"
+                    >Ampliar foto</button>
                   </div>
                   <div class="cabin-body">
                     <div class="cabin-head">
                       <div>
                         <h3 class="cabin-name">${escape(unit.name)}</h3>
-                        <p class="cabin-subtitle">${escape(unit.subtitle || unit.beds || '')}</p>
+                        <p class="cabin-subtitle">${escape(unit.subtitle || '')}</p>
                       </div>
                       <div class="cabin-price-tag">
-                        <span class="price-kicker">Base noche</span>
                         <strong class="mono">${escape(DataModels.formatCurrency(unit.baseRate, cur))}</strong>
-                        <small class="price-direct-note">0% comisión</small>
+                        <span class="price-kicker">/ noche</span>
                       </div>
                     </div>
-                    <p class="cabin-desc">${escape(unit.description || '')}</p>
-                    <div class="cabin-specs-row" aria-label="Características principales">
-                      <span class="spec-chip">👥 Máx. ${Number(unit.maxGuests)} hués.</span>
-                      <span class="spec-chip">📐 ${Number(unit.areaSqm) || 45} m²</span>
-                      <span class="spec-chip">🛏️ ${escape(unit.beds || `${unit.maxGuests} plazas`)}</span>
-                    </div>
-                    <div class="amenities-row">${amenitiesHtml}</div>
+                    <ul class="cabin-key-list" aria-label="Destacados">
+                      ${shortHighlights.map((item) => `<li>${escape(item)}</li>`).join('')}
+                    </ul>
                     <div class="cabin-footer">
                       <button
                         type="button"
@@ -305,7 +317,7 @@
                         data-action="select-unit-for-booking"
                         data-unit-id="${escape(unit.id)}"
                       >
-                        ${isSelected ? '✓ Seleccionada · Elegir fechas ↓' : 'Elegir fechas y reservar'}
+                        ${isSelected ? '✓ Seleccionada · Elegir fechas →' : 'Elegir fechas →'}
                       </button>
                     </div>
                   </div>
@@ -318,8 +330,16 @@
       <section class="catalog-section" id="cabins-catalog">
         <div class="section-header-row">
           <div>
-            <p class="section-eyebrow">Nuestras Unidades</p>
-            <h2 class="section-title">Elegí tu refugio en ${escape(state.complex.city || 'la montaña')}</h2>
+            <p class="section-eyebrow">Alojamientos</p>
+            <h2 class="section-title">Nuestras Cabañas</h2>
+            ${
+              hasDateFilter
+                ? `<p class="search-active-note">
+                    Disponibles del <strong>${escape(CalendarEngine.formatShortDate(ui.searchCheckIn))}</strong> al <strong>${escape(CalendarEngine.formatShortDate(ui.searchCheckOut))}</strong>
+                    · <button type="button" class="btn-link" data-action="reset-catalog-filters">Limpiar búsqueda</button>
+                  </p>`
+                : ''
+            }
           </div>
           <div class="filter-bar" role="group" aria-label="Filtrar por capacidad">${filterBtns}</div>
         </div>
@@ -427,7 +447,6 @@
     const offset = Math.max(0, Number(ui.calendarMonthOffset) || 0);
 
     const m1Date = new Date(todayDate.getFullYear(), todayDate.getMonth() + offset, 1, 12, 0, 0);
-    const m2Date = new Date(todayDate.getFullYear(), todayDate.getMonth() + offset + 1, 1, 12, 0, 0);
 
     const occupancyMap = CalendarEngine.getUnitOccupancyMap(selectedUnit.id, state);
 
@@ -457,7 +476,6 @@
       ? CalendarEngine.calculateStayQuote(selectedUnit, ui.checkIn, ui.checkOut, ui.selectedExtras, state)
       : null;
 
-    // Last submitted booking confirmation panel?
     const confirmedBooking =
       ui.lastCreatedBookingId &&
       state.bookings.find((b) => b.id === ui.lastCreatedBookingId);
@@ -465,7 +483,7 @@
     const extrasHtml = (state.complex.extras || [])
       .map((ex) => {
         const checked = Array.isArray(ui.selectedExtras) && ui.selectedExtras.includes(ex.id);
-        const billingLabel = ex.billing === 'per_night' ? 'por noche' : 'por estadía';
+        const billingLabel = ex.billing === 'per_night' ? 'noche' : 'estadía';
         return `
           <label class="extra-option ${checked ? 'is-checked' : ''}">
             <input
@@ -474,13 +492,9 @@
               value="${escape(ex.id)}"
               ${checked ? 'checked' : ''}
             />
-            <div class="extra-info">
-              <span class="extra-name">${escape(ex.name)}</span>
-              ${ex.description ? `<small class="extra-desc">${escape(ex.description)}</small>` : ''}
-            </div>
+            <span class="extra-name">${escape(ex.name)}</span>
             <span class="extra-price mono">
-              +${escape(DataModels.formatCurrency(ex.price, cur))}
-              <small>${billingLabel}</small>
+              +${escape(DataModels.formatCurrency(ex.price, cur))} <small>/ ${billingLabel}</small>
             </span>
           </label>
         `;
@@ -493,25 +507,25 @@
         <div class="quote-panel">
           <div class="quote-header">
             <div>
-              <span class="quote-eyebrow">Tu Estadía en</span>
+              <span class="quote-eyebrow">Tu Estadía</span>
               <h3 class="quote-unit-name">${escape(selectedUnit.name)}</h3>
             </div>
             ${
               ui.checkIn || ui.checkOut
-                ? `<button type="button" class="btn-link" data-action="clear-dates">Limpiar fechas</button>`
+                ? `<button type="button" class="btn-link" data-action="clear-dates">Limpiar</button>`
                 : ''
             }
           </div>
 
           <div class="selected-dates-box">
             <div class="date-slot ${ui.checkIn ? 'is-filled' : ''}">
-              <span class="date-slot-label">Check-In (${escape(state.complex.checkInTime)} hs)</span>
-              <strong class="mono">${ui.checkIn ? escape(CalendarEngine.formatFullDate(ui.checkIn)) : 'Tocá fecha en el calendario'}</strong>
+              <span class="date-slot-label">Entrada (${escape(state.complex.checkInTime)})</span>
+              <strong class="mono">${ui.checkIn ? escape(CalendarEngine.formatShortDate(ui.checkIn)) : 'Elegir fecha'}</strong>
             </div>
             <div class="date-arrow" aria-hidden="true">→</div>
             <div class="date-slot ${ui.checkOut ? 'is-filled' : ''}">
-              <span class="date-slot-label">Check-Out (${escape(state.complex.checkOutTime)} hs)</span>
-              <strong class="mono">${ui.checkOut ? escape(CalendarEngine.formatFullDate(ui.checkOut)) : ui.checkIn ? 'Ahora tocá salida' : '—'}</strong>
+              <span class="date-slot-label">Salida (${escape(state.complex.checkOutTime)})</span>
+              <strong class="mono">${ui.checkOut ? escape(CalendarEngine.formatShortDate(ui.checkOut)) : ui.checkIn ? 'Elegir salida' : '—'}</strong>
             </div>
           </div>
 
@@ -519,88 +533,39 @@
             quote
               ? `
             <div class="extras-block">
-              <h4 class="sub-heading">Adicionales opcionales</h4>
               <div class="extras-list">${extrasHtml}</div>
             </div>
 
-            <div class="quote-breakdown">
-              <h4 class="sub-heading">Detalle noche por noche (${quote.nights} ${quote.nights === 1 ? 'noche' : 'noches'})</h4>
-              <div class="season-rows">
-                ${quote.seasonBreakdown
-                  .map(
-                    (sb) => `
-                  <div class="breakdown-row">
-                    <span>${sb.nights} ${sb.nights === 1 ? 'noche' : 'noches'} · ${escape(sb.label)}</span>
-                    <span class="mono">${escape(DataModels.formatCurrency(sb.subtotal, cur))}</span>
-                  </div>`
-                  )
-                  .join('')}
-                ${quote.extrasItems
-                  .map(
-                    (ex) => `
-                  <div class="breakdown-row is-extra">
-                    <span>+ ${escape(ex.name)}</span>
-                    <span class="mono">${escape(DataModels.formatCurrency(ex.total, cur))}</span>
-                  </div>`
-                  )
-                  .join('')}
+            <div class="quote-totals">
+              <div class="quote-summary-line">
+                <span>${quote.nights} ${quote.nights === 1 ? 'noche' : 'noches'} de alojamiento${quote.extrasItems.length ? ` + ${quote.extrasItems.length} adicional(es)` : ''}</span>
+                <span class="mono">${escape(DataModels.formatCurrency(quote.totalAmount, cur))}</span>
               </div>
-
-              <details class="nightly-details">
-                <summary>Ver tarifa de cada noche</summary>
-                <div class="nightly-list">
-                  ${quote.nightlyItems
-                    .map(
-                      (n) => `
-                    <div class="nightly-item">
-                      <span class="mono">${escape(CalendarEngine.formatShortDate(n.date))}</span>
-                      <span>${escape(n.seasonLabel)}</span>
-                      <strong class="mono">${escape(DataModels.formatCurrency(n.rate, cur))}</strong>
-                    </div>`
-                    )
-                    .join('')}
-                </div>
-              </details>
-
-              <div class="quote-totals">
-                <div class="total-row">
-                  <span>Total Estadía</span>
-                  <strong class="mono total-amount">${escape(DataModels.formatCurrency(quote.totalAmount, cur))}</strong>
-                </div>
-                <div class="deposit-row">
-                  <span>Seña requerida (${quote.depositPct}%)</span>
-                  <strong class="mono">${escape(DataModels.formatCurrency(quote.depositAmount, cur))}</strong>
-                </div>
-                <div class="balance-row">
-                  <span>Saldo al ingresar</span>
-                  <span class="mono">${escape(DataModels.formatCurrency(quote.balanceAmount, cur))}</span>
-                </div>
+              <div class="total-row">
+                <span>Total Estadía</span>
+                <strong class="total-amount-serif">${escape(DataModels.formatCurrency(quote.totalAmount, cur))}</strong>
               </div>
-
-              <div class="savings-callout">
-                <div>
-                  <strong>Ahorro Directo vs Booking / Airbnb (~${quote.directSavingsPct}%)</strong>
-                  <span>Evitás comisiones de portales (${escape(DataModels.formatCurrency(quote.portalEstimatedTotal, cur))} est. en portales)</span>
-                </div>
-                <strong class="mono savings-pill">-${escape(DataModels.formatCurrency(quote.directSavingsAmount, cur))}</strong>
+              <div class="deposit-row">
+                <span>Seña requerida (${quote.depositPct}%)</span>
+                <strong class="mono">${escape(DataModels.formatCurrency(quote.depositAmount, cur))}</strong>
               </div>
+              <p class="savings-sober-line">
+                Ahorrás <strong class="mono">${escape(DataModels.formatCurrency(quote.directSavingsAmount, cur))}</strong> frente a Booking/Airbnb
+              </p>
             </div>
 
             <form class="checkout-form" id="guest-checkout-form" data-action="submit-guest-booking">
-              <h4 class="sub-heading">Completar Solicitud de Reserva</h4>
+              <label class="field">
+                <span>Nombre y Apellido *</span>
+                <input type="text" name="guestName" required placeholder="Ej. Sofía Martínez" value="${escape(ui.draftGuestName || '')}" />
+              </label>
               <div class="form-grid-2">
-                <label class="field">
-                  <span>Nombre y Apellido *</span>
-                  <input type="text" name="guestName" required placeholder="Ej. Sofía Martínez" value="${escape(ui.draftGuestName || '')}" />
-                </label>
                 <label class="field">
                   <span>WhatsApp *</span>
-                  <input type="tel" name="guestWhatsapp" required placeholder="Ej. +54 9 11 5555 1234" value="${escape(ui.draftGuestWhatsapp || '')}" />
+                  <input type="tel" name="guestWhatsapp" required placeholder="+54 9 11 5555 1234" value="${escape(ui.draftGuestWhatsapp || '')}" />
                 </label>
-              </div>
-              <div class="form-grid-2">
                 <label class="field">
-                  <span>Cantidad de huéspedes *</span>
+                  <span>Huéspedes *</span>
                   <select name="guestsCount">
                     ${Array.from({ length: Number(selectedUnit.maxGuests) || 4 }, (_, idx) => {
                       const val = idx + 1;
@@ -609,34 +574,33 @@
                     }).join('')}
                   </select>
                 </label>
-                <label class="field">
-                  <span>Email (opcional)</span>
-                  <input type="email" name="guestEmail" placeholder="tu@email.com" value="${escape(ui.draftGuestEmail || '')}" />
-                </label>
               </div>
-              <label class="field">
-                <span>Notas o pedidos especiales (opcional)</span>
-                <textarea name="notes" rows="2" placeholder="Hora estimada de llegada, cuna, viaje con mascota, etc.">${escape(ui.draftNotes || '')}</textarea>
-              </label>
+              <details class="optional-checkout-details">
+                <summary>Agregar email o notas (opcional)</summary>
+                <div class="optional-checkout-body">
+                  <label class="field">
+                    <span>Email</span>
+                    <input type="email" name="guestEmail" placeholder="tu@email.com" value="${escape(ui.draftGuestEmail || '')}" />
+                  </label>
+                  <label class="field">
+                    <span>Notas o horario de llegada</span>
+                    <textarea name="notes" rows="2" placeholder="Hora estimada, cuna, mascota...">${escape(ui.draftNotes || '')}</textarea>
+                  </label>
+                </div>
+              </details>
 
               <button type="submit" class="btn btn-primary btn-full btn-lg">
-                Confirmar Reserva y Ver Alias de Seña
+                Confirmar Reserva Directa
               </button>
-              <p class="checkout-footnote">
-                Genera tu código único <strong>RD-XXXX</strong> y te muestra el Alias para transferir la seña y enviarla por WhatsApp.
-              </p>
             </form>
           `
               : `
             <div class="quote-placeholder">
-              <div class="placeholder-icon" aria-hidden="true">📅</div>
-              <h4>Seleccioná Check-In y Check-Out</h4>
               <p>
-                Tocá tu día de llegada y tu día de salida en el calendario de <strong>${escape(selectedUnit.name)}</strong>.
-                Calculamos al instante la tarifa por temporada, adicionales y tu ahorro directo del ${Number(state.complex.directSavingsPct) || 18}%.
+                Tocá tu día de entrada y salida en el calendario de <strong>${escape(selectedUnit.name)}</strong> para calcular tu estadía sin comisiones.
               </p>
               <div class="mini-rate-card">
-                <span>Tarifa base (${escape(state.complex.seasons.labels.low)})</span>
+                <span>Tarifa base</span>
                 <strong class="mono">${escape(DataModels.formatCurrency(selectedUnit.baseRate, cur))} / noche</strong>
               </div>
             </div>
@@ -649,8 +613,8 @@
       <section class="booking-workspace" id="booking-workspace">
         <div class="section-header-row">
           <div>
-            <p class="section-eyebrow">Disponibilidad Real en Vivo</p>
-            <h2 class="section-title">Calendario & Cotizador Directo</h2>
+            <p class="section-eyebrow">Reserva Directa</p>
+            <h2 class="section-title">Disponibilidad & Cotización</h2>
           </div>
           <div class="unit-switcher" role="tablist" aria-label="Seleccionar cabaña">
             ${unitTabsHtml}
@@ -662,33 +626,31 @@
             <div class="calendar-toolbar">
               <button
                 type="button"
-                class="btn btn-outline btn-sm"
+                class="cal-nav-btn"
                 data-action="cal-prev-month"
+                aria-label="Mes anterior"
                 ${offset <= 0 ? 'disabled' : ''}
-              >← Mes anterior</button>
-              <span class="cal-unit-indicator">Mostrando disponibilidad de <strong>${escape(selectedUnit.name)}</strong></span>
+              >‹</button>
+              <span class="cal-unit-indicator">${escape(selectedUnit.name)}</span>
               <button
                 type="button"
-                class="btn btn-outline btn-sm"
+                class="cal-nav-btn"
                 data-action="cal-next-month"
-              >Mes siguiente →</button>
+                aria-label="Mes siguiente"
+              >›</button>
+            </div>
+
+            <div class="calendar-single-wrap">
+              ${renderSingleMonthCalendar(m1Date.getFullYear(), m1Date.getMonth(), selectedUnit, occupancyMap, state, ui, todayIso)}
             </div>
 
             <div class="calendar-legend" aria-label="Referencias del calendario">
-              <span class="legend-item"><i class="dot dot-free"></i> Disponible</span>
-              <span class="legend-item"><i class="dot dot-high"></i> Temp. Alta / Finde Largo</span>
-              <span class="legend-item"><i class="dot dot-occupied"></i> Ocupado / Bloqueado</span>
+              <span class="legend-item"><i class="dot dot-free"></i> Libre</span>
+              <span class="legend-item"><i class="dot dot-occupied"></i> Ocupado</span>
               <span class="legend-item"><i class="dot dot-selected"></i> Tu estadía</span>
             </div>
 
-            <div class="calendars-dual">
-              ${renderSingleMonthCalendar(m1Date.getFullYear(), m1Date.getMonth(), selectedUnit, occupancyMap, state, ui, todayIso)}
-              ${renderSingleMonthCalendar(m2Date.getFullYear(), m2Date.getMonth(), selectedUnit, occupancyMap, state, ui, todayIso)}
-            </div>
-
-            <div class="calendar-helper-note">
-              <strong>Política de estadía:</strong> ${escape(state.complex.cancelPolicy)}
-            </div>
+            <p class="calendar-helper-note">${escape(state.complex.cancelPolicy)}</p>
           </div>
 
           <div class="quote-column">
@@ -1174,7 +1136,7 @@
           aria-expanded="${isOpen ? 'true' : 'false'}"
         >
           <span class="concierge-fab-icon" aria-hidden="true">✦</span>
-          <span>Concierge & Reglas</span>
+          <span>Ayuda</span>
         </button>
       </div>
     `;
@@ -1197,7 +1159,7 @@
         <div class="lightbox-card">
           <div class="lightbox-head">
             <div>
-              <span class="section-eyebrow">★ 5.0 Reserva Directa · ${Number(unit.areaSqm) || 45} m² · Máx. ${Number(unit.maxGuests)} hués.</span>
+              <span class="section-eyebrow">${Number(unit.areaSqm) || 45} m² · Máx. ${Number(unit.maxGuests)} hués.</span>
               <h3>${escape(unit.name)}</h3>
             </div>
             <button type="button" class="lightbox-close" data-action="close-cabin-lightbox" aria-label="Cerrar vista ampliada">✕</button>
@@ -1212,12 +1174,12 @@
           <div class="lightbox-foot">
             <div class="lightbox-toggle-row">
               <button type="button" class="filter-chip ${!ui.lightboxShowSvg ? 'is-active' : ''}" data-action="set-lightbox-mode" data-svg="0">Fotografía</button>
-              <button type="button" class="filter-chip ${ui.lightboxShowSvg ? 'is-active' : ''}" data-action="set-lightbox-mode" data-svg="1">Ilustración Boutique</button>
+              <button type="button" class="filter-chip ${ui.lightboxShowSvg ? 'is-active' : ''}" data-action="set-lightbox-mode" data-svg="1">Ilustración</button>
             </div>
             <div class="lightbox-cta-row">
-              <span class="mono"><strong>${escape(DataModels.formatCurrency(unit.baseRate, cur))}</strong> / noche base</span>
+              <span class="mono"><strong>${escape(DataModels.formatCurrency(unit.baseRate, cur))}</strong> / noche</span>
               <button type="button" class="btn btn-primary btn-sm" data-action="select-unit-from-lightbox" data-unit-id="${escape(unit.id)}">
-                Elegir fechas en esta cabaña
+                Elegir fechas →
               </button>
             </div>
           </div>
@@ -1230,11 +1192,10 @@
     const subTab = ui.guestTab === 'checkin' ? 'checkin' : 'catalog';
     return `
       <div class="guest-view">
-        ${renderHero(state)}
         ${
           subTab === 'checkin'
             ? renderCheckinView(state, ui)
-            : `${renderCabinsCatalog(state, ui)}${renderBookingWorkspace(state, ui)}`
+            : `${renderHero(state, ui)}${renderCabinsCatalog(state, ui)}${renderBookingWorkspace(state, ui)}`
         }
         ${renderCabinLightbox(state, ui)}
         ${renderConciergeWidget(state, ui)}

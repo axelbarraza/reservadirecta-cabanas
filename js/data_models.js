@@ -144,41 +144,74 @@
     return `${prefix || 'id'}-${Date.now().toString(36)}-${rand}`;
   }
 
+  const MEMORY_STORAGE = new Map();
+
+  function safeStorageGet(key) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const val = localStorage.getItem(key);
+        if (val !== null) return val;
+      }
+    } catch (_) {}
+    return MEMORY_STORAGE.has(key) ? MEMORY_STORAGE.get(key) : null;
+  }
+
+  function safeStorageSet(key, val) {
+    const str = String(val);
+    MEMORY_STORAGE.set(key, str);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(key, str);
+        return true;
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  function safeStorageRemove(key) {
+    MEMORY_STORAGE.delete(key);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(key);
+      }
+    } catch (_) {}
+  }
+
   function getCabinFallbackSvg(unit, variantIndex) {
     const name = escapeHtml((unit && unit.name) || 'Refugio Patagonia');
     const cap = Number(unit && unit.maxGuests) || 4;
     const variant = typeof variantIndex === 'number' ? variantIndex % 3 : 0;
 
-    const skies = ['#ECE5D8', '#E6DFD1', '#EFE8DC'];
-    const ridgeBack = ['#C8BEB0', '#C2B7A6', '#CFC5B6'];
-    const ridgeFront = ['#2E4A3D', '#243E32', '#355344'];
+    const skies = ['#EFECE4', '#EBE6DC', '#F2EEE6'];
+    const ridgeBack = ['#C9C1B4', '#C3BAAC', '#CEC6B8'];
+    const ridgeFront = ['#244C3A', '#1B4332', '#2B5642'];
     const sky = skies[variant];
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520">
       <defs>
         <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="${sky}"/>
-          <stop offset="100%" stop-color="#FBF9F5"/>
+          <stop offset="100%" stop-color="#F7F5F0"/>
         </linearGradient>
       </defs>
       <rect width="800" height="520" fill="url(#g)"/>
-      <circle cx="625" cy="128" r="38" fill="#B85D3B" fill-opacity="0.82"/>
+      <circle cx="625" cy="128" r="38" fill="#B4532A" fill-opacity="0.82"/>
       <path d="M0 330L170 190L315 290L485 165L660 280L800 205V520H0Z" fill="${ridgeBack[variant]}"/>
       <path d="M0 375L140 270L280 355L430 245L610 340L800 275V520H0Z" fill="${ridgeFront[variant]}"/>
-      <rect x="0" y="388" width="800" height="132" fill="#1F3A2E"/>
+      <rect x="0" y="388" width="800" height="132" fill="#1B4332"/>
       <!-- Timber Cabin Silhouette -->
-      <path d="M265 388L400 232L535 388H265Z" fill="#FBF9F5"/>
-      <path d="M400 232L535 388H500L400 272L300 388H265L400 232Z" fill="#DED3C2"/>
-      <rect x="378" y="324" width="44" height="64" rx="22" fill="#B85D3B"/>
-      <polygon points="400,268 424,302 376,302" fill="#1F3A2E"/>
+      <path d="M265 388L400 232L535 388H265Z" fill="#F7F5F0"/>
+      <path d="M400 232L535 388H500L400 272L300 388H265L400 232Z" fill="#DED7CA"/>
+      <rect x="378" y="324" width="44" height="64" rx="22" fill="#B4532A"/>
+      <polygon points="400,268 424,302 376,302" fill="#1B4332"/>
       <!-- Pines -->
-      <path d="M165 388V320M165 320L138 354M165 320L192 354M165 294L144 326M165 294L186 326" stroke="#F2ECE1" stroke-opacity="0.65" stroke-width="5" stroke-linecap="round"/>
-      <path d="M635 388V312M635 312L605 348M635 312L665 348M635 282L612 316M635 282L658 316" stroke="#F2ECE1" stroke-opacity="0.65" stroke-width="5" stroke-linecap="round"/>
-      <text x="48" y="458" font-family="Georgia, serif" font-size="28" fill="#FBF9F5" letter-spacing="0.5">${name}</text>
-      <text x="48" y="486" font-family="sans-serif" font-size="14" fill="#F2ECE1" fill-opacity="0.82" letter-spacing="1.6">PATAGONIA BOUTIQUE LODGE · HASTA ${cap} HUÉSPEDES</text>
+      <path d="M165 388V320M165 320L138 354M165 320L192 354M165 294L144 326M165 294L186 326" stroke="#EFECE4" stroke-opacity="0.65" stroke-width="5" stroke-linecap="round"/>
+      <path d="M635 388V312M635 312L605 348M635 312L665 348M635 282L612 316M635 282L658 316" stroke="#EFECE4" stroke-opacity="0.65" stroke-width="5" stroke-linecap="round"/>
+      <text x="48" y="458" font-family="Georgia, serif" font-size="28" fill="#F7F5F0" letter-spacing="0.5">${name}</text>
+      <text x="48" y="486" font-family="sans-serif" font-size="14" fill="#EFECE4" fill-opacity="0.82" letter-spacing="1.6">RESERVA DIRECTA · HASTA ${cap} HUÉSPEDES</text>
     </svg>`;
 
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg).replace(/'/g, '%27')}`;
   }
 
   function roundRate(value) {
@@ -537,6 +570,22 @@
     };
   }
 
+  function createWorkspaceStateForUser(profile) {
+    const base = createDefaultState();
+    const p = profile || {};
+    const slug = p.tenantSlug || slugify(p.complexName || 'mi-complejo');
+    base.complex.slug = slug;
+    base.complex.name = String(p.complexName || 'Mi Complejo').trim();
+    base.complex.city = String(p.city || 'Patagonia').trim();
+    base.complex.whatsapp = String(p.whatsapp || '').replace(/[^\d]/g, '').trim();
+    base.complex.accountHolder = String(p.name || base.complex.name).trim();
+    base.complex.alias = `${slug.replace(/-/g, '.')}.mp`;
+    base.bookings = [];
+    base.blockedDates = [];
+    base.checkins = [];
+    return base;
+  }
+
   return {
     DEFAULT_PHOTO_URLS,
     STATUS_META,
@@ -549,11 +598,15 @@
     addDaysISO,
     generateBookingCode,
     generateId,
+    safeStorageGet,
+    safeStorageSet,
+    safeStorageRemove,
     getCabinFallbackSvg,
     roundRate,
     createDefaultUnits,
     createDefaultSeasons,
     createDefaultExtras,
-    createDefaultState
+    createDefaultState,
+    createWorkspaceStateForUser
   };
 });

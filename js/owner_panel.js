@@ -18,7 +18,11 @@
     typeof module === 'object' && module.exports
       ? require('./cloud_adapter.js')
       : root.RD && root.RD.CloudAdapter;
-  const api = factory(DataModels, CalendarEngine, BookingFlow, CloudAdapter);
+  const AuthManager =
+    typeof module === 'object' && module.exports
+      ? require('./auth_manager.js')
+      : root.RD && root.RD.AuthManager;
+  const api = factory(DataModels, CalendarEngine, BookingFlow, CloudAdapter, AuthManager);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   }
@@ -26,7 +30,7 @@
   root.RD.OwnerPanel = api;
 })(
   typeof window !== 'undefined' ? window : globalThis,
-  function (DataModels, CalendarEngine, BookingFlow, CloudAdapter) {
+  function (DataModels, CalendarEngine, BookingFlow, CloudAdapter, AuthManager) {
     'use strict';
 
     function buildOwnerWhatsAppMessage(kind, booking, unit, complex, basePageUrl) {
@@ -288,73 +292,48 @@
             </table>
           </div>
 
-          <div class="owner-two-col">
-            <form class="owner-mini-card" data-action="owner-block-range">
-              <h4>Bloquear rango de fechas</h4>
-              <div class="form-grid-2">
-                <label class="field">
-                  <span>Cabaña</span>
-                  <select name="unitId">
-                    ${units.map((u) => `<option value="${escape(u.id)}">${escape(u.name)}</option>`).join('')}
-                  </select>
-                </label>
-                <label class="field">
-                  <span>Motivo</span>
-                  <input type="text" name="reason" value="Mantenimiento / Uso dueño" required />
-                </label>
+          <div class="owner-accordions-stack">
+            <details class="owner-accordion">
+              <summary class="owner-accordion-sum">
+                <span>Sincronización iCal (.ics) — Airbnb / Booking</span>
+                <small>Exportar e importar calendarios externos</small>
+              </summary>
+              <div class="owner-accordion-body">
+                ${renderIcalTab(state, ui)}
               </div>
-              <div class="form-grid-2">
-                <label class="field">
-                  <span>Desde (noche inclusive)</span>
-                  <input type="date" name="fromDate" value="${todayIso}" required />
-                </label>
-                <label class="field">
-                  <span>Hasta (check-out exclusivo)</span>
-                  <input type="date" name="toDate" value="${CalendarEngine.addDays(todayIso, 2)}" required />
-                </label>
-              </div>
-              <button type="submit" class="btn btn-secondary btn-sm">Bloquear rango en calendario</button>
-            </form>
+            </details>
 
-            <form class="owner-mini-card" data-action="owner-create-manual-booking">
-              <h4>Cargar reserva manual (WhatsApp / Teléfono)</h4>
-              <div class="form-grid-2">
-                <label class="field">
-                  <span>Cabaña</span>
-                  <select name="unitId">
-                    ${units.map((u) => `<option value="${escape(u.id)}">${escape(u.name)}</option>`).join('')}
-                  </select>
-                </label>
-                <label class="field">
-                  <span>Estado inicial</span>
-                  <select name="status">
-                    <option value="confirmed">Confirmada</option>
-                    <option value="pending_deposit">Pendiente Seña</option>
-                  </select>
-                </label>
+            <details class="owner-accordion">
+              <summary class="owner-accordion-sum">
+                <span>Bloquear rango de fechas</span>
+                <small>Mantenimiento o uso personal por rango</small>
+              </summary>
+              <div class="owner-accordion-body">
+                <form class="owner-mini-card" data-action="owner-block-range">
+                  <div class="form-grid-4">
+                    <label class="field">
+                      <span>Cabaña</span>
+                      <select name="unitId">
+                        ${units.map((u) => `<option value="${escape(u.id)}">${escape(u.name)}</option>`).join('')}
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Motivo</span>
+                      <input type="text" name="reason" value="Mantenimiento / Uso dueño" required />
+                    </label>
+                    <label class="field">
+                      <span>Desde (noche inclusive)</span>
+                      <input type="date" name="fromDate" value="${todayIso}" required />
+                    </label>
+                    <label class="field">
+                      <span>Hasta (check-out exclusivo)</span>
+                      <input type="date" name="toDate" value="${CalendarEngine.addDays(todayIso, 2)}" required />
+                    </label>
+                  </div>
+                  <button type="submit" class="btn btn-secondary btn-sm">Bloquear rango en calendario</button>
+                </form>
               </div>
-              <div class="form-grid-2">
-                <label class="field">
-                  <span>Huésped *</span>
-                  <input type="text" name="guestName" required placeholder="Nombre y apellido" />
-                </label>
-                <label class="field">
-                  <span>WhatsApp</span>
-                  <input type="tel" name="guestWhatsapp" placeholder="+54 9 ..." />
-                </label>
-              </div>
-              <div class="form-grid-2">
-                <label class="field">
-                  <span>Check-In</span>
-                  <input type="date" name="checkIn" value="${CalendarEngine.addDays(todayIso, 1)}" required />
-                </label>
-                <label class="field">
-                  <span>Check-Out</span>
-                  <input type="date" name="checkOut" value="${CalendarEngine.addDays(todayIso, 3)}" required />
-                </label>
-              </div>
-              <button type="submit" class="btn btn-primary btn-sm">Registrar reserva directa</button>
-            </form>
+            </details>
           </div>
         </div>
       `;
@@ -531,6 +510,63 @@
             </div>
           </div>
 
+          <div class="owner-accordions-stack" style="margin-bottom: 18px;">
+            <details class="owner-accordion owner-savings-strip">
+              <summary class="owner-accordion-sum">
+                <span>Ahorro Real vs Portales (${Number(state.complex.directSavingsPct) || 18}%)</span>
+                <small class="mono">Simular ahorro mensual y anual</small>
+              </summary>
+              <div class="owner-accordion-body">
+                ${renderCommissionSavingsCalculator(state, ui)}
+              </div>
+            </details>
+
+            <details class="owner-accordion">
+              <summary class="owner-accordion-sum">
+                <span>+ Cargar reserva manual (WhatsApp / Teléfono)</span>
+                <small>Bloquea fechas al instante</small>
+              </summary>
+              <div class="owner-accordion-body">
+                <form class="owner-mini-card" data-action="owner-create-manual-booking">
+                  <div class="form-grid-3">
+                    <label class="field">
+                      <span>Cabaña</span>
+                      <select name="unitId">
+                        ${(state.units || []).map((u) => `<option value="${escape(u.id)}">${escape(u.name)}</option>`).join('')}
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Huésped *</span>
+                      <input type="text" name="guestName" required placeholder="Nombre y apellido" />
+                    </label>
+                    <label class="field">
+                      <span>WhatsApp</span>
+                      <input type="tel" name="guestWhatsapp" placeholder="+54 9 ..." />
+                    </label>
+                  </div>
+                  <div class="form-grid-3">
+                    <label class="field">
+                      <span>Check-In</span>
+                      <input type="date" name="checkIn" value="${CalendarEngine.addDays(CalendarEngine.getTodayISO(), 1)}" required />
+                    </label>
+                    <label class="field">
+                      <span>Check-Out</span>
+                      <input type="date" name="checkOut" value="${CalendarEngine.addDays(CalendarEngine.getTodayISO(), 3)}" required />
+                    </label>
+                    <label class="field">
+                      <span>Estado inicial</span>
+                      <select name="status">
+                        <option value="confirmed">Confirmada</option>
+                        <option value="pending_deposit">Pendiente Seña</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">Registrar reserva directa</button>
+                </form>
+              </div>
+            </details>
+          </div>
+
           <div class="owner-toolbar">
             <div class="filter-bar">
               ${[
@@ -678,6 +714,75 @@
       `;
     }
 
+    function renderTeamUsersSection(state, ui) {
+      const escape = DataModels.escapeHtml;
+      const slug = state.complex.slug;
+      const users = AuthManager ? AuthManager.getTeamUsers(slug) : [];
+      const activeUserId = ui.currentUser ? ui.currentUser.userId : '';
+
+      const rowsHtml =
+        users.length === 0
+          ? `<p class="toolbar-desc">Todavía no hay usuarios registrados para este complejo. Creá tu cuenta desde <strong>Cuenta / Dueños</strong> o agregá un integrante abajo.</p>`
+          : users
+              .map((u) => {
+                const isSelf = activeUserId && activeUserId === u.id;
+                const roleLabel = u.role === 'reception' ? 'Recepción' : 'Dueño';
+                return `
+                  <div class="team-user-row">
+                    <div>
+                      <strong>${escape(u.name)} ${isSelf ? '<small>(Tu sesión)</small>' : ''}</strong>
+                      <span class="mono">${escape(u.email)}</span>
+                    </div>
+                    <div class="team-user-actions">
+                      <span class="status-pill ${u.role === 'owner' ? 'status-confirmed' : 'status-finished'}">${escape(roleLabel)}</span>
+                      ${
+                        !isSelf
+                          ? `<button
+                              type="button"
+                              class="btn-danger-link"
+                              data-action="owner-remove-team-user"
+                              data-user-id="${escape(u.id)}"
+                            >Quitar</button>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                `;
+              })
+              .join('');
+
+      return `
+        <div class="team-users-wrap">
+          <div class="team-users-list">${rowsHtml}</div>
+          <form class="owner-subform" data-action="owner-add-team-user">
+            <h4>Agregar colaborador / usuario del complejo</h4>
+            <div class="form-grid-4">
+              <label class="field">
+                <span>Nombre *</span>
+                <input type="text" name="name" required placeholder="Ej. Martín Recepción" />
+              </label>
+              <label class="field">
+                <span>Correo electrónico *</span>
+                <input type="email" name="email" required placeholder="recepcion@complejo.com" />
+              </label>
+              <label class="field">
+                <span>Contraseña (mín. 6) *</span>
+                <input type="password" name="password" required minlength="6" placeholder="••••••••" />
+              </label>
+              <label class="field">
+                <span>Rol</span>
+                <select name="role">
+                  <option value="reception">Recepción</option>
+                  <option value="owner">Dueño</option>
+                </select>
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">+ Agregar Usuario</button>
+          </form>
+        </div>
+      `;
+    }
+
     function renderSettingsTab(state, ui, cloudCreds) {
       const escape = DataModels.escapeHtml;
       const c = state.complex;
@@ -686,349 +791,375 @@
       const editingUnit = ui.editingUnitId ? units.find((u) => u.id === ui.editingUnitId) : null;
 
       return `
-        <div class="owner-section settings-stack">
-          <!-- 1. Complex Profile & Policies -->
-          <form class="owner-card" data-action="owner-save-complex">
-            <h3>1. Datos del Complejo, Pagos y Políticas</h3>
-            <div class="form-grid-3">
-              <label class="field">
-                <span>Nombre del Complejo *</span>
-                <input type="text" name="name" value="${escape(c.name)}" required />
-              </label>
-              <label class="field">
-                <span>Ciudad / Destino</span>
-                <input type="text" name="city" value="${escape(c.city)}" />
-              </label>
-              <label class="field">
-                <span>Moneda</span>
-                <select name="currency">
-                  <option value="ARS" ${cur === 'ARS' ? 'selected' : ''}>ARS ($ Pesos Arg.)</option>
-                  <option value="CLP" ${cur === 'CLP' ? 'selected' : ''}>CLP ($ Pesos Ch.)</option>
-                  <option value="USD" ${cur === 'USD' ? 'selected' : ''}>USD (US$ Dólares)</option>
-                </select>
-              </label>
-            </div>
-
-            <label class="field">
-              <span>Descripción / Tagline editorial</span>
-              <input type="text" name="tagline" value="${escape(c.tagline)}" />
-            </label>
-
-            <div class="form-grid-3">
-              <label class="field">
-                <span>WhatsApp del anfitrión (con código país)</span>
-                <input type="text" name="whatsapp" value="${escape(c.whatsapp)}" class="mono" placeholder="5492944001122" />
-              </label>
-              <label class="field">
-                <span>Alias / CBU para señas</span>
-                <input type="text" name="alias" value="${escape(c.alias)}" class="mono" />
-              </label>
-              <label class="field">
-                <span>Titular de la cuenta</span>
-                <input type="text" name="accountHolder" value="${escape(c.accountHolder)}" />
-              </label>
-            </div>
-
-            <div class="form-grid-4">
-              <label class="field">
-                <span>Check-In</span>
-                <input type="text" name="checkInTime" value="${escape(c.checkInTime)}" class="mono" />
-              </label>
-              <label class="field">
-                <span>Check-Out</span>
-                <input type="text" name="checkOutTime" value="${escape(c.checkOutTime)}" class="mono" />
-              </label>
-              <label class="field">
-                <span>% Seña requerida</span>
-                <input type="number" name="depositPct" min="0" max="100" value="${Number(c.depositPct)}" class="mono" />
-              </label>
-              <label class="field">
-                <span>% Ahorro vs portales</span>
-                <input type="number" name="directSavingsPct" min="0" max="50" value="${Number(c.directSavingsPct || 18)}" class="mono" />
-              </label>
-            </div>
-
-            <div class="form-grid-2">
-              <label class="field">
-                <span>Link Google Maps (Ubicación)</span>
-                <input type="url" name="mapsUrl" value="${escape(c.mapsUrl)}" placeholder="https://maps.google.com/..." />
-              </label>
-              <label class="field">
-                <span>Link Reseñas Google Maps (5★)</span>
-                <input type="url" name="reviewsUrl" value="${escape(c.reviewsUrl)}" placeholder="https://g.page/r/..." />
-              </label>
-            </div>
-
-            <div class="form-grid-2">
-              <label class="field">
-                <span>Info WiFi / Home Office</span>
-                <input type="text" name="wifiInfo" value="${escape(c.wifiInfo)}" />
-              </label>
-              <label class="field">
-                <span>Estacionamiento</span>
-                <input type="text" name="parkingInfo" value="${escape(c.parkingInfo)}" />
-              </label>
-            </div>
-
-            <div class="form-grid-2">
-              <label class="field">
-                <span>Reglas Parrilla y Leña</span>
-                <textarea name="grillRules" rows="2">${escape(c.grillRules)}</textarea>
-              </label>
-              <label class="field">
-                <span>Política de Cancelación</span>
-                <textarea name="cancelPolicy" rows="2">${escape(c.cancelPolicy)}</textarea>
-              </label>
-            </div>
-
-            <div class="form-grid-2">
-              <label class="field">
-                <span>Política de Mascotas</span>
-                <input type="text" name="petsPolicy" value="${escape(c.petsPolicy)}" />
-              </label>
-              <div class="toggles-col">
-                <label class="checkbox-inline">
-                  <input type="checkbox" name="petsAllowed" ${c.petsAllowed ? 'checked' : ''} />
-                  <span>Se aceptan mascotas en el complejo</span>
-                </label>
-                <label class="checkbox-inline">
-                  <input type="checkbox" name="pendingBlocksDates" ${c.pendingBlocksDates !== false ? 'checked' : ''} />
-                  <span>Reservas "Pendiente Seña" bloquean automáticamente las fechas</span>
-                </label>
-              </div>
-            </div>
-
-            <button type="submit" class="btn btn-primary">Guardar Datos del Complejo</button>
-          </form>
-
-          <!-- 2. Seasonal Pricing & Long Weekends -->
-          <form class="owner-card" data-action="owner-save-seasons">
-            <h3>2. Tarifas por Temporada y Finde Largo</h3>
-            <p class="toolbar-desc">
-              Cada noche se calcula multiplicando la tarifa base de la cabaña por el coeficiente de temporada correspondiente.
-            </p>
-            <div class="form-grid-4">
-              <label class="field">
-                <span>Temporada Baja (x)</span>
-                <input type="number" step="0.05" min="0.5" max="5" name="multLow" value="${c.seasons.multipliers.low}" class="mono" />
-              </label>
-              <label class="field">
-                <span>Temporada Media (x)</span>
-                <input type="number" step="0.05" min="0.5" max="5" name="multMid" value="${c.seasons.multipliers.mid}" class="mono" />
-              </label>
-              <label class="field">
-                <span>Temporada Alta (x)</span>
-                <input type="number" step="0.05" min="0.5" max="5" name="multHigh" value="${c.seasons.multipliers.high}" class="mono" />
-              </label>
-              <label class="field">
-                <span>Finde Largo (x)</span>
-                <input type="number" step="0.05" min="0.5" max="5" name="multLongWeekend" value="${c.seasons.multipliers.long_weekend}" class="mono" />
-              </label>
-            </div>
-
-            <div class="form-grid-2">
-              <label class="field">
-                <span>Meses Temporada Alta (1-12 separados por coma)</span>
-                <input type="text" name="highMonths" value="${escape((c.seasons.highMonths || []).join(', '))}" class="mono" />
-              </label>
-              <label class="field">
-                <span>Meses Temporada Media (1-12 separados por coma)</span>
-                <input type="text" name="midMonths" value="${escape((c.seasons.midMonths || []).join(', '))}" class="mono" />
-              </label>
-            </div>
-
-            <label class="field">
-              <span>Fechas Finde Largo (YYYY-MM-DD separadas por coma)</span>
-              <textarea name="longWeekendDates" rows="2" class="mono">${escape((c.seasons.longWeekendDates || []).join(', '))}</textarea>
-            </label>
-
-            <button type="submit" class="btn btn-secondary">Actualizar Reglas de Temporada</button>
-          </form>
-
-          <!-- 3. Extras Opcionales -->
-          <div class="owner-card">
-            <h3>3. Extras Opcionales de Reserva</h3>
-            <div class="extras-admin-list">
-              ${(c.extras || [])
-                .map(
-                  (ex) => `
-                <div class="extra-admin-row">
-                  <div>
-                    <strong>${escape(ex.name)}</strong>
-                    <span class="mono">${escape(DataModels.formatCurrency(ex.price, cur))} · ${ex.billing === 'per_night' ? 'Por noche' : 'Por estadía'}</span>
-                    <small>${escape(ex.description || '')}</small>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn-danger-link"
-                    data-action="owner-delete-extra"
-                    data-extra-id="${escape(ex.id)}"
-                  >Quitar</button>
-                </div>`
-                )
-                .join('')}
-            </div>
-
-            <form class="owner-subform" data-action="owner-add-extra">
-              <h4>Agregar nuevo adicional</h4>
-              <div class="form-grid-4">
-                <label class="field">
-                  <span>Nombre *</span>
-                  <input type="text" name="name" required placeholder="Ej. Traslado Aeropuerto" />
-                </label>
-                <label class="field">
-                  <span>Precio *</span>
-                  <input type="number" name="price" min="0" required class="mono" placeholder="18000" />
-                </label>
-                <label class="field">
-                  <span>Modalidad</span>
-                  <select name="billing">
-                    <option value="per_stay">Por estadía</option>
-                    <option value="per_night">Por noche</option>
-                  </select>
-                </label>
-                <label class="field">
-                  <span>Descripción breve</span>
-                  <input type="text" name="description" placeholder="Opcional" />
-                </label>
-              </div>
-              <button type="submit" class="btn btn-outline btn-sm">+ Agregar Extra</button>
-            </form>
-          </div>
-
-          <!-- 4. CRUD de Cabañas -->
-          <div class="owner-card">
-            <h3>4. Unidades / Cabañas (CRUD Completo)</h3>
-            <div class="units-admin-grid">
-              ${units
-                .map(
-                  (u) => `
-                <div class="unit-admin-item ${u.active === false ? 'is-paused' : ''}">
-                  <div>
-                    <div class="unit-admin-title">
-                      <strong>${escape(u.name)}</strong>
-                      <span class="status-pill ${u.active !== false ? 'status-confirmed' : 'status-cancelled'}">${u.active !== false ? 'Activa' : 'Pausada'}</span>
+        <div class="owner-section owner-accordions-stack">
+          <!-- 1. CRUD de Cabañas -->
+          <details class="owner-accordion" open>
+            <summary class="owner-accordion-sum">
+              <span>Cabañas & Unidades (${units.length})</span>
+              <small>Agregar, editar, pausar o eliminar unidades</small>
+            </summary>
+            <div class="owner-accordion-body">
+              <div class="units-admin-grid">
+                ${units
+                  .map(
+                    (u) => `
+                  <div class="unit-admin-item ${u.active === false ? 'is-paused' : ''}">
+                    <div>
+                      <div class="unit-admin-title">
+                        <strong>${escape(u.name)}</strong>
+                        <span class="status-pill ${u.active !== false ? 'status-confirmed' : 'status-cancelled'}">${u.active !== false ? 'Activa' : 'Pausada'}</span>
+                      </div>
+                      <small>${escape(u.subtitle)} · Hasta ${u.maxGuests} pers. · ${u.areaSqm} m² · Base ${escape(DataModels.formatCurrency(u.baseRate, cur))}</small>
                     </div>
-                    <small>${escape(u.subtitle)} · Hasta ${u.maxGuests} pers. · ${u.areaSqm} m² · Base ${escape(DataModels.formatCurrency(u.baseRate, cur))}</small>
-                  </div>
-                  <div class="unit-admin-btns">
-                    <button type="button" class="btn btn-outline btn-sm" data-action="owner-edit-unit" data-unit-id="${escape(u.id)}">Editar</button>
-                    <button type="button" class="btn btn-outline btn-sm" data-action="owner-toggle-unit-active" data-unit-id="${escape(u.id)}">${u.active !== false ? 'Pausar' : 'Activar'}</button>
-                    ${
-                      units.length > 1
-                        ? `<button type="button" class="btn-danger-link" data-action="owner-delete-unit" data-unit-id="${escape(u.id)}">Eliminar</button>`
-                        : ''
-                    }
-                  </div>
-                </div>`
-                )
-                .join('')}
-            </div>
-
-            <form class="owner-subform" data-action="owner-save-unit" id="owner-unit-crud-form">
-              <div class="ical-import-head">
-                <h4>${editingUnit ? `Editando: ${escape(editingUnit.name)}` : 'Agregar Nueva Cabaña'}</h4>
-                ${
-                  editingUnit
-                    ? `<button type="button" class="btn-link" data-action="owner-cancel-edit-unit">Cancelar edición</button>`
-                    : ''
-                }
-              </div>
-              <input type="hidden" name="unitId" value="${escape(editingUnit ? editingUnit.id : '')}" />
-              <div class="form-grid-3">
-                <label class="field">
-                  <span>Nombre de la cabaña *</span>
-                  <input type="text" name="name" required value="${escape(editingUnit ? editingUnit.name : '')}" placeholder="Ej. Cabaña Coihue" />
-                </label>
-                <label class="field">
-                  <span>Subtítulo</span>
-                  <input type="text" name="subtitle" value="${escape(editingUnit ? editingUnit.subtitle : '')}" placeholder="Ej. Vista panorámica al lago" />
-                </label>
-                <label class="field">
-                  <span>Tarifa Base Noche (${cur}) *</span>
-                  <input type="number" name="baseRate" min="0" required class="mono" value="${editingUnit ? Number(editingUnit.baseRate) : 95000}" />
-                </label>
-              </div>
-              <div class="form-grid-3">
-                <label class="field">
-                  <span>Capacidad máxima (huéspedes) *</span>
-                  <input type="number" name="maxGuests" min="1" max="20" required class="mono" value="${editingUnit ? Number(editingUnit.maxGuests) : 4}" />
-                </label>
-                <label class="field">
-                  <span>Superficie (m²)</span>
-                  <input type="number" name="areaSqm" min="15" max="500" class="mono" value="${editingUnit ? Number(editingUnit.areaSqm) : 55}" />
-                </label>
-                <label class="field">
-                  <span>Distribución de camas</span>
-                  <input type="text" name="beds" value="${escape(editingUnit ? editingUnit.beds : '')}" placeholder="1 Queen + 2 individuales" />
-                </label>
-              </div>
-              <div class="form-grid-2">
-                <label class="field">
-                  <span>URL de foto (opcional, si falla usa ilustración SVG)</span>
-                  <input type="url" name="photoUrl" value="${escape(editingUnit ? editingUnit.photoUrl : '')}" placeholder="https://..." />
-                </label>
-                <label class="field">
-                  <span>Amenities (separadas por coma)</span>
-                  <input type="text" name="amenities" value="${escape(editingUnit ? (editingUnit.amenities || []).join(', ') : 'Hogar a leña, WiFi Fibra, Parrilla privada')}" />
-                </label>
-              </div>
-              <label class="field">
-                <span>Descripción</span>
-                <textarea name="description" rows="2">${escape(editingUnit ? editingUnit.description : '')}</textarea>
-              </label>
-              <button type="submit" class="btn btn-primary btn-sm">
-                ${editingUnit ? 'Guardar Cambios de Cabaña' : '+ Crear Cabaña'}
-              </button>
-            </form>
-          </div>
-
-          <!-- 5. Seguridad PIN, Enlace Multi-Tenant & Nube -->
-          <div class="owner-two-col">
-            <form class="owner-card" data-action="owner-change-pin">
-              <h3>5. PIN de Seguridad & Enlace Huéspedes</h3>
-              <div class="inline-input-btn">
-                <label class="field" style="flex:1">
-                  <span>Nuevo PIN Modo Dueño (4-8 dígitos)</span>
-                  <input type="text" name="newPin" minlength="4" maxlength="12" value="${escape(c.ownerPin || '1234')}" class="mono" required />
-                </label>
-                <button type="submit" class="btn btn-secondary btn-sm">Actualizar PIN</button>
+                    <div class="unit-admin-btns">
+                      <button type="button" class="btn btn-outline btn-sm" data-action="owner-edit-unit" data-unit-id="${escape(u.id)}">Editar</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-action="owner-toggle-unit-active" data-unit-id="${escape(u.id)}">${u.active !== false ? 'Pausar' : 'Activar'}</button>
+                      ${
+                        units.length > 1
+                          ? `<button type="button" class="btn-danger-link" data-action="owner-delete-unit" data-unit-id="${escape(u.id)}">Eliminar</button>`
+                          : ''
+                      }
+                    </div>
+                  </div>`
+                  )
+                  .join('')}
               </div>
 
-              <div class="share-url-box">
-                <span>Enlace Directo Personalizado (Multi-Tenant):</span>
-                <div class="share-actions">
-                  <button type="button" class="btn btn-outline btn-sm" data-action="copy-share-url" data-full="0">Copiar Link Compacto</button>
-                  <button type="button" class="btn btn-outline btn-sm" data-action="copy-share-url" data-full="1">Copiar Link con Unidades</button>
+              <form class="owner-subform" data-action="owner-save-unit" id="owner-unit-crud-form">
+                <div class="ical-import-head">
+                  <h4>${editingUnit ? `Editando: ${escape(editingUnit.name)}` : 'Agregar Nueva Cabaña'}</h4>
+                  ${
+                    editingUnit
+                      ? `<button type="button" class="btn-link" data-action="owner-cancel-edit-unit">Cancelar edición</button>`
+                      : ''
+                  }
                 </div>
-                <small>Incluye tu complejo, alias, WhatsApp y configuración Base64URL lista para compartir en Instagram o WhatsApp.</small>
-              </div>
+                <input type="hidden" name="unitId" value="${escape(editingUnit ? editingUnit.id : '')}" />
+                <div class="form-grid-3">
+                  <label class="field">
+                    <span>Nombre de la cabaña *</span>
+                    <input type="text" name="name" required value="${escape(editingUnit ? editingUnit.name : '')}" placeholder="Ej. Cabaña Coihue" />
+                  </label>
+                  <label class="field">
+                    <span>Subtítulo</span>
+                    <input type="text" name="subtitle" value="${escape(editingUnit ? editingUnit.subtitle : '')}" placeholder="Ej. Vista panorámica al lago" />
+                  </label>
+                  <label class="field">
+                    <span>Tarifa Base Noche (${cur}) *</span>
+                    <input type="number" name="baseRate" min="0" required class="mono" value="${editingUnit ? Number(editingUnit.baseRate) : 95000}" />
+                  </label>
+                </div>
+                <div class="form-grid-3">
+                  <label class="field">
+                    <span>Capacidad máxima (huéspedes) *</span>
+                    <input type="number" name="maxGuests" min="1" max="20" required class="mono" value="${editingUnit ? Number(editingUnit.maxGuests) : 4}" />
+                  </label>
+                  <label class="field">
+                    <span>Superficie (m²)</span>
+                    <input type="number" name="areaSqm" min="15" max="500" class="mono" value="${editingUnit ? Number(editingUnit.areaSqm) : 55}" />
+                  </label>
+                  <label class="field">
+                    <span>Distribución de camas</span>
+                    <input type="text" name="beds" value="${escape(editingUnit ? editingUnit.beds : '')}" placeholder="1 Queen + 2 individuales" />
+                  </label>
+                </div>
+                <div class="form-grid-2">
+                  <label class="field">
+                    <span>URL de foto (opcional)</span>
+                    <input type="url" name="photoUrl" value="${escape(editingUnit ? editingUnit.photoUrl : '')}" placeholder="https://..." />
+                  </label>
+                  <label class="field">
+                    <span>Amenities (separadas por coma)</span>
+                    <input type="text" name="amenities" value="${escape(editingUnit ? (editingUnit.amenities || []).join(', ') : 'Hogar a leña, WiFi Fibra, Parrilla privada')}" />
+                  </label>
+                </div>
+                <label class="field">
+                  <span>Descripción</span>
+                  <textarea name="description" rows="2">${escape(editingUnit ? editingUnit.description : '')}</textarea>
+                </label>
+                <button type="submit" class="btn btn-primary btn-sm">
+                  ${editingUnit ? 'Guardar Cambios de Cabaña' : '+ Crear Cabaña'}
+                </button>
+              </form>
+            </div>
+          </details>
 
-              <div class="share-actions" style="margin-top: 12px;">
-                <button type="button" class="btn btn-outline btn-sm" data-action="owner-export-json">Backup JSON</button>
-                <button type="button" class="btn-danger-link" data-action="owner-reset-demo">Restablecer Demo</button>
-              </div>
-            </form>
+          <!-- 2. Equipo y Usuarios del Complejo -->
+          <details class="owner-accordion" open>
+            <summary class="owner-accordion-sum">
+              <span>Equipo y Usuarios del Complejo</span>
+              <small>Cuentas con rol Dueño o Recepción</small>
+            </summary>
+            <div class="owner-accordion-body">
+              ${renderTeamUsersSection(state, ui)}
+            </div>
+          </details>
 
-            <form class="owner-card" data-action="owner-save-supabase">
-              <h3>6. Sincronización Nube Supabase (Opcional)</h3>
-              <p class="toolbar-desc">
-                Sin credenciales funciona 100% offline/local. Agregá tu URL y Anon Key pública de Supabase (o pasalas por URL <code class="mono">?sb_url=&sb_key=</code>) para sincronizar huéspedes y dueño en tiempo real.
-              </p>
-              <label class="field">
-                <span>Supabase Project URL</span>
-                <input type="url" name="sbUrl" value="${escape((cloudCreds && cloudCreds.sbUrl) || '')}" placeholder="https://tu-proyecto.supabase.co" class="mono" />
-              </label>
-              <label class="field">
-                <span>Supabase Anon Key (pública)</span>
-                <input type="text" name="sbKey" value="${escape((cloudCreds && cloudCreds.sbKey) || '')}" placeholder="eyJhbGciOi..." class="mono" />
-              </label>
-              <div class="share-actions">
-                <button type="submit" class="btn btn-primary btn-sm">Guardar y Sincronizar</button>
-                <button type="button" class="btn btn-outline btn-sm" data-action="owner-sync-now">Sincronizar Ahora</button>
+          <!-- 3. Temporadas, Tarifas y Extras -->
+          <details class="owner-accordion">
+            <summary class="owner-accordion-sum">
+              <span>Temporadas, Tarifas y Adicionales</span>
+              <small>Multiplicadores estacionales, findes largos y extras</small>
+            </summary>
+            <div class="owner-accordion-body settings-stack">
+              <form class="owner-card" data-action="owner-save-seasons">
+                <h4>Tarifas por Temporada y Finde Largo</h4>
+                <div class="form-grid-4">
+                  <label class="field">
+                    <span>Temporada Baja (x)</span>
+                    <input type="number" step="0.05" min="0.5" max="5" name="multLow" value="${c.seasons.multipliers.low}" class="mono" />
+                  </label>
+                  <label class="field">
+                    <span>Temporada Media (x)</span>
+                    <input type="number" step="0.05" min="0.5" max="5" name="multMid" value="${c.seasons.multipliers.mid}" class="mono" />
+                  </label>
+                  <label class="field">
+                    <span>Temporada Alta (x)</span>
+                    <input type="number" step="0.05" min="0.5" max="5" name="multHigh" value="${c.seasons.multipliers.high}" class="mono" />
+                  </label>
+                  <label class="field">
+                    <span>Finde Largo (x)</span>
+                    <input type="number" step="0.05" min="0.5" max="5" name="multLongWeekend" value="${c.seasons.multipliers.long_weekend}" class="mono" />
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label class="field">
+                    <span>Meses Temporada Alta (1-12 separados por coma)</span>
+                    <input type="text" name="highMonths" value="${escape((c.seasons.highMonths || []).join(', '))}" class="mono" />
+                  </label>
+                  <label class="field">
+                    <span>Meses Temporada Media (1-12 separados por coma)</span>
+                    <input type="text" name="midMonths" value="${escape((c.seasons.midMonths || []).join(', '))}" class="mono" />
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span>Fechas Finde Largo (YYYY-MM-DD separadas por coma)</span>
+                  <textarea name="longWeekendDates" rows="2" class="mono">${escape((c.seasons.longWeekendDates || []).join(', '))}</textarea>
+                </label>
+
+                <button type="submit" class="btn btn-secondary btn-sm">Actualizar Reglas de Temporada</button>
+              </form>
+
+              <div class="owner-card">
+                <h4>Extras Opcionales de Reserva</h4>
+                <div class="extras-admin-list">
+                  ${(c.extras || [])
+                    .map(
+                      (ex) => `
+                    <div class="extra-admin-row">
+                      <div>
+                        <strong>${escape(ex.name)}</strong>
+                        <span class="mono">${escape(DataModels.formatCurrency(ex.price, cur))} · ${ex.billing === 'per_night' ? 'Por noche' : 'Por estadía'}</span>
+                        <small>${escape(ex.description || '')}</small>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn-danger-link"
+                        data-action="owner-delete-extra"
+                        data-extra-id="${escape(ex.id)}"
+                      >Quitar</button>
+                    </div>`
+                    )
+                    .join('')}
+                </div>
+
+                <form class="owner-subform" data-action="owner-add-extra">
+                  <h4>Agregar nuevo adicional</h4>
+                  <div class="form-grid-4">
+                    <label class="field">
+                      <span>Nombre *</span>
+                      <input type="text" name="name" required placeholder="Ej. Traslado Aeropuerto" />
+                    </label>
+                    <label class="field">
+                      <span>Precio *</span>
+                      <input type="number" name="price" min="0" required class="mono" placeholder="18000" />
+                    </label>
+                    <label class="field">
+                      <span>Modalidad</span>
+                      <select name="billing">
+                        <option value="per_stay">Por estadía</option>
+                        <option value="per_night">Por noche</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Descripción breve</span>
+                      <input type="text" name="description" placeholder="Opcional" />
+                    </label>
+                  </div>
+                  <button type="submit" class="btn btn-outline btn-sm">+ Agregar Extra</button>
+                </form>
               </div>
-            </form>
-          </div>
+            </div>
+          </details>
+
+          <!-- 4. Datos del Complejo, Alias, PIN & Nube -->
+          <details class="owner-accordion">
+            <summary class="owner-accordion-sum">
+              <span>Datos del Complejo, Alias, PIN y Nube</span>
+              <small>Pagos, políticas, enlace directo y sincronización Supabase</small>
+            </summary>
+            <div class="owner-accordion-body settings-stack">
+              <form class="owner-card" data-action="owner-save-complex">
+                <h4>Datos del Complejo, Pagos y Políticas</h4>
+                <div class="form-grid-3">
+                  <label class="field">
+                    <span>Nombre del Complejo *</span>
+                    <input type="text" name="name" value="${escape(c.name)}" required />
+                  </label>
+                  <label class="field">
+                    <span>Ciudad / Destino</span>
+                    <input type="text" name="city" value="${escape(c.city)}" />
+                  </label>
+                  <label class="field">
+                    <span>Moneda</span>
+                    <select name="currency">
+                      <option value="ARS" ${cur === 'ARS' ? 'selected' : ''}>ARS ($ Pesos Arg.)</option>
+                      <option value="CLP" ${cur === 'CLP' ? 'selected' : ''}>CLP ($ Pesos Ch.)</option>
+                      <option value="USD" ${cur === 'USD' ? 'selected' : ''}>USD (US$ Dólares)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span>Descripción / Tagline editorial</span>
+                  <input type="text" name="tagline" value="${escape(c.tagline)}" />
+                </label>
+
+                <div class="form-grid-3">
+                  <label class="field">
+                    <span>WhatsApp del anfitrión</span>
+                    <input type="text" name="whatsapp" value="${escape(c.whatsapp)}" class="mono" placeholder="5492944001122" />
+                  </label>
+                  <label class="field">
+                    <span>Alias / CBU para señas</span>
+                    <input type="text" name="alias" value="${escape(c.alias)}" class="mono" />
+                  </label>
+                  <label class="field">
+                    <span>Titular de la cuenta</span>
+                    <input type="text" name="accountHolder" value="${escape(c.accountHolder)}" />
+                  </label>
+                </div>
+
+                <div class="form-grid-4">
+                  <label class="field">
+                    <span>Check-In</span>
+                    <input type="text" name="checkInTime" value="${escape(c.checkInTime)}" class="mono" />
+                  </label>
+                  <label class="field">
+                    <span>Check-Out</span>
+                    <input type="text" name="checkOutTime" value="${escape(c.checkOutTime)}" class="mono" />
+                  </label>
+                  <label class="field">
+                    <span>% Seña requerida</span>
+                    <input type="number" name="depositPct" min="0" max="100" value="${Number(c.depositPct)}" class="mono" />
+                  </label>
+                  <label class="field">
+                    <span>% Ahorro vs portales</span>
+                    <input type="number" name="directSavingsPct" min="0" max="50" value="${Number(c.directSavingsPct || 18)}" class="mono" />
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label class="field">
+                    <span>Link Google Maps (Ubicación)</span>
+                    <input type="url" name="mapsUrl" value="${escape(c.mapsUrl)}" placeholder="https://maps.google.com/..." />
+                  </label>
+                  <label class="field">
+                    <span>Link Reseñas Google Maps (5★)</span>
+                    <input type="url" name="reviewsUrl" value="${escape(c.reviewsUrl)}" placeholder="https://g.page/r/..." />
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label class="field">
+                    <span>Info WiFi / Home Office</span>
+                    <input type="text" name="wifiInfo" value="${escape(c.wifiInfo)}" />
+                  </label>
+                  <label class="field">
+                    <span>Estacionamiento</span>
+                    <input type="text" name="parkingInfo" value="${escape(c.parkingInfo)}" />
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label class="field">
+                    <span>Reglas Parrilla y Leña</span>
+                    <textarea name="grillRules" rows="2">${escape(c.grillRules)}</textarea>
+                  </label>
+                  <label class="field">
+                    <span>Política de Cancelación</span>
+                    <textarea name="cancelPolicy" rows="2">${escape(c.cancelPolicy)}</textarea>
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label class="field">
+                    <span>Política de Mascotas</span>
+                    <input type="text" name="petsPolicy" value="${escape(c.petsPolicy)}" />
+                  </label>
+                  <div class="toggles-col">
+                    <label class="checkbox-inline">
+                      <input type="checkbox" name="petsAllowed" ${c.petsAllowed ? 'checked' : ''} />
+                      <span>Se aceptan mascotas en el complejo</span>
+                    </label>
+                    <label class="checkbox-inline">
+                      <input type="checkbox" name="pendingBlocksDates" ${c.pendingBlocksDates !== false ? 'checked' : ''} />
+                      <span>Reservas "Pendiente Seña" bloquean automáticamente las fechas</span>
+                    </label>
+                  </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-sm">Guardar Datos del Complejo</button>
+              </form>
+
+              <div class="owner-two-col">
+                <form class="owner-card" data-action="owner-change-pin">
+                  <h4>PIN Rápido & Enlace Compartible</h4>
+                  <div class="inline-input-btn">
+                    <label class="field" style="flex:1">
+                      <span>PIN Modo Dueño (4-12 dígitos)</span>
+                      <input type="text" name="newPin" minlength="4" maxlength="12" value="${escape(c.ownerPin || '1234')}" class="mono" required />
+                    </label>
+                    <button type="submit" class="btn btn-secondary btn-sm">Actualizar PIN</button>
+                  </div>
+
+                  <div class="share-url-box">
+                    <span>Enlace Directo del Complejo:</span>
+                    <div class="share-actions">
+                      <button type="button" class="btn btn-outline btn-sm" data-action="copy-share-url" data-full="0">Copiar Link Compacto</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-action="copy-share-url" data-full="1">Copiar Link Completo</button>
+                    </div>
+                  </div>
+
+                  <div class="share-actions" style="margin-top: 12px;">
+                    <button type="button" class="btn btn-outline btn-sm" data-action="owner-export-json">Backup JSON</button>
+                    <button type="button" class="btn-danger-link" data-action="owner-reset-demo">Restablecer Demo</button>
+                  </div>
+                </form>
+
+                <form class="owner-card" data-action="owner-save-supabase">
+                  <h4>Sincronización Nube Supabase (Opcional)</h4>
+                  <p class="toolbar-desc">
+                    Sin credenciales funciona 100% offline/local. Agregá URL y Anon Key pública de Supabase para sincronizar en tiempo real.
+                  </p>
+                  <label class="field">
+                    <span>Supabase Project URL</span>
+                    <input type="url" name="sbUrl" value="${escape((cloudCreds && cloudCreds.sbUrl) || '')}" placeholder="https://tu-proyecto.supabase.co" class="mono" />
+                  </label>
+                  <label class="field">
+                    <span>Supabase Anon Key (pública)</span>
+                    <input type="text" name="sbKey" value="${escape((cloudCreds && cloudCreds.sbKey) || '')}" placeholder="eyJhbGciOi..." class="mono" />
+                  </label>
+                  <div class="share-actions">
+                    <button type="submit" class="btn btn-primary btn-sm">Guardar y Sincronizar</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-action="owner-sync-now">Sincronizar Ahora</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </details>
         </div>
       `;
     }
@@ -1055,12 +1186,6 @@
 
       return `
         <section class="savings-calc-card" aria-label="Calculadora de ahorro en comisiones">
-          <div class="savings-calc-info">
-            <span class="section-eyebrow">Simulador de Rentabilidad Directa</span>
-            <h3>Calculadora de Ahorro Real (0% vs ${calc.pct}% Portales)</h3>
-            <p>Calculá cuánto dinero retenés en tu complejo evitando comisiones de Booking / Airbnb.</p>
-          </div>
-
           <div class="savings-calc-controls">
             <label class="field">
               <span>Reservas directas / mes</span>
@@ -1091,7 +1216,7 @@
 
           <div class="savings-calc-results">
             <div class="calc-stat">
-              <small>Ahorro mensual en comisiones</small>
+              <small>Ahorro mensual (${calc.pct}%)</small>
               <strong class="mono" id="owner-calc-monthly">${escape(DataModels.formatCurrency(calc.monthlySaved, cur))}</strong>
             </div>
             <div class="calc-stat is-annual">
@@ -1103,48 +1228,53 @@
       `;
     }
 
+    function normalizeOwnerTab(rawTab) {
+      if (rawTab === 'bookings') return 'bookings';
+      if (rawTab === 'complex' || rawTab === 'settings') return 'complex';
+      return 'calendar';
+    }
+
     function renderOwnerView(state, ui, cloudCreds) {
       const escape = DataModels.escapeHtml;
       if (!ui.ownerUnlocked) {
         return renderPinGate(state, ui);
       }
 
-      const activeTab = ui.ownerTab || 'timeline';
+      const activeTab = normalizeOwnerTab(ui.ownerTab);
       const tabs = [
-        { id: 'timeline', label: 'Timeline 14 Días' },
+        { id: 'calendar', label: 'Calendario' },
         { id: 'bookings', label: `Reservas (${(state.bookings || []).length})` },
-        { id: 'ical', label: 'Sincronización iCal (.ics)' },
-        { id: 'settings', label: 'Complejo, Tarifas & Cabañas' }
+        { id: 'complex', label: 'Mi Complejo & Usuarios' }
       ];
 
       let bodyHtml = '';
       if (activeTab === 'bookings') bodyHtml = renderBookingsTab(state, ui);
-      else if (activeTab === 'ical') bodyHtml = renderIcalTab(state, ui);
-      else if (activeTab === 'settings') bodyHtml = renderSettingsTab(state, ui, cloudCreds);
+      else if (activeTab === 'complex') bodyHtml = renderSettingsTab(state, ui, cloudCreds);
       else bodyHtml = renderTimelineTab(state, ui);
-
-      const showSavingsCalc = activeTab === 'timeline' || activeTab === 'bookings';
 
       return `
         <section class="owner-view">
           <div class="owner-header-bar">
             <div>
-              <p class="section-eyebrow">PMS Propietario · 0% Comisiones</p>
-              <h2 class="owner-title">${escape(state.complex.name)} — Panel de Gestión</h2>
+              <p class="section-eyebrow">Gestión Directa · 0% Comisión</p>
+              <h2 class="owner-title">${escape(state.complex.name)}</h2>
             </div>
             <div class="owner-header-actions">
               ${
-                state.complex.licenseToken
-                  ? `<span class="license-pill mono">Licencia: ${escape(state.complex.licenseToken)}</span>`
+                ui.currentUser
+                  ? `<span class="license-pill">${escape(ui.currentUser.name)}</span>`
+                  : state.complex.licenseToken
+                  ? `<span class="license-pill mono">${escape(state.complex.licenseToken)}</span>`
                   : ''
               }
+              <button type="button" class="btn btn-outline btn-sm" data-action="open-auth-modal">
+                Cuenta
+              </button>
               <button type="button" class="btn btn-outline btn-sm" data-action="lock-owner-pin">
-                🔒 Bloquear Panel
+                Bloquear
               </button>
             </div>
           </div>
-
-          ${showSavingsCalc ? renderCommissionSavingsCalculator(state, ui) : ''}
 
           <nav class="owner-tabs" aria-label="Secciones del panel de propietario">
             ${tabs

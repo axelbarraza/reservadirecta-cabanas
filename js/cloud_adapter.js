@@ -97,6 +97,7 @@
     const sbKey = (params.get('sb_key') || '').trim();
     const view = (params.get('view') || '').trim().toLowerCase();
     const code = (params.get('code') || '').trim().toUpperCase();
+    const email = (params.get('email') || '').trim().toLowerCase();
 
     return {
       n,
@@ -110,7 +111,8 @@
       sbUrl,
       sbKey,
       view,
-      code
+      code,
+      email
     };
   }
 
@@ -130,22 +132,11 @@
   }
 
   function safeLocalStorageGet(key) {
-    try {
-      if (typeof localStorage === 'undefined') return null;
-      return localStorage.getItem(key);
-    } catch (_) {
-      return null;
-    }
+    return DataModels.safeStorageGet(key);
   }
 
   function safeLocalStorageSet(key, val) {
-    try {
-      if (typeof localStorage === 'undefined') return false;
-      localStorage.setItem(key, val);
-      return true;
-    } catch (_) {
-      return false;
-    }
+    return DataModels.safeStorageSet(key, val);
   }
 
   function applyOnboardingParamsToState(baseState, urlParams, options) {
@@ -294,6 +285,25 @@
     }
   }
 
+  function loadStateBySlug(slug, userProfile) {
+    const cleanSlug = DataModels.slugify(slug || 'cabanas-del-lago');
+    const raw = safeLocalStorageGet(storageKey(cleanSlug));
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.complex) {
+          parsed.complex.slug = cleanSlug;
+          return parsed;
+        }
+      } catch (_) {}
+    }
+    const created = DataModels.createWorkspaceStateForUser(
+      Object.assign({}, userProfile || {}, { tenantSlug: cleanSlug })
+    );
+    saveLocalState(created);
+    return created;
+  }
+
   function saveLocalState(state) {
     if (!state || !state.complex) return false;
     const slug = state.complex.slug || 'cabanas-del-lago';
@@ -328,9 +338,7 @@
     const cleanUrl = String(sbUrl || '').trim().replace(/\/+$/, '');
     const cleanKey = String(sbKey || '').trim();
     if (!cleanUrl || !cleanKey) {
-      try {
-        if (typeof localStorage !== 'undefined') localStorage.removeItem(sbStorageKey(slug));
-      } catch (_) {}
+      DataModels.safeStorageRemove(sbStorageKey(slug));
       return { sbUrl: '', sbKey: '', source: 'none' };
     }
     safeLocalStorageSet(sbStorageKey(slug), JSON.stringify({ sbUrl: cleanUrl, sbKey: cleanKey }));
@@ -820,6 +828,7 @@
     getTenantSlug,
     applyOnboardingParamsToState,
     loadLocalState,
+    loadStateBySlug,
     saveLocalState,
     getSupabaseCredentials,
     saveSupabaseCredentials,
