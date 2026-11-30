@@ -12,11 +12,40 @@
   'use strict';
 
   const DEFAULT_PHOTO_URLS = {
-    hero: 'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=1600&q=80',
-    arrayan: 'https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1200&q=80',
-    cipres: 'https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1200&q=80',
-    bosque: 'https://images.unsplash.com/photo-1518780664697-55e3ad937233?auto=format&fit=crop&w=1200&q=80'
+    hero: './assets/hero_lodge.jpg',
+    arrayan: './assets/cabin_arrayan.jpg',
+    cipres: './assets/cabin_cipres.jpg',
+    bosque: './assets/cabin_bosque.jpg',
+    lago: './assets/cabin_lago.jpg',
+    cumbre: './assets/cabin_cumbre.jpg'
   };
+
+  function getDepositLabel(currency) {
+    return String(currency || 'ARS').toUpperCase() === 'CLP' ? 'Abono' : 'Seña';
+  }
+
+  function migrateLegacyPhotoUrls(st) {
+    if (!st || !st.complex) return st;
+    const isLegacy = (u) => typeof u === 'string' && u.includes('images.unsplash.com');
+    if (!st.complex.heroPhotoUrl || isLegacy(st.complex.heroPhotoUrl)) {
+      st.complex.heroPhotoUrl = DEFAULT_PHOTO_URLS.hero;
+    }
+    const pool = [
+      DEFAULT_PHOTO_URLS.arrayan,
+      DEFAULT_PHOTO_URLS.cipres,
+      DEFAULT_PHOTO_URLS.bosque,
+      DEFAULT_PHOTO_URLS.lago,
+      DEFAULT_PHOTO_URLS.cumbre
+    ];
+    if (Array.isArray(st.units)) {
+      st.units.forEach((u, idx) => {
+        if (!u.photoUrl || isLegacy(u.photoUrl)) {
+          u.photoUrl = pool[idx % pool.length];
+        }
+      });
+    }
+    return st;
+  }
 
   const STATUS_META = {
     pending_deposit: {
@@ -263,19 +292,20 @@
 
   function createDefaultUnits(baseRateAnchor, unitsCount) {
     const anchor = Number(baseRateAnchor) > 0 ? Number(baseRateAnchor) : 95000;
-    const count = Math.max(1, Math.min(24, Number(unitsCount) || 3));
+    const count = Math.max(1, Math.min(24, Number(unitsCount) || 4));
 
     const core = [
       {
         id: 'unit-arrayan',
         name: 'Cabaña Arrayán',
-        subtitle: 'Refugio de ciprés con deck al bosque nativo',
+        subtitle: 'Refugio A-Frame de cedro con deck panorámico y fogonero',
         maxGuests: 4,
-        areaSqm: 62,
+        areaSqm: 68,
         beds: '1 cama Queen + 2 individuales en loft',
         baseRate: roundRate(anchor),
         photoUrl: DEFAULT_PHOTO_URLS.arrayan,
-        amenities: ['Hogar a leña', 'Deck al bosque', 'WiFi Fibra', 'Parrilla privada', 'Cocina equipada', 'Estacionamiento'],
+        mapPos: { x: -4.2, z: -2.1, rotY: 0.25, style: 'aframe' },
+        amenities: ['Fogonero privado', 'Deck al bosque', 'WiFi Starlink', 'Hogar a leña', 'Cocina equipada', 'Estacionamiento'],
         description:
           'Arquitectura en madera noble y piedra laja. Living cálido con hogar a leña, cocina completa y deck elevado rodeado de arrayanes.',
         active: true,
@@ -284,13 +314,14 @@
       {
         id: 'unit-cipres',
         name: 'Refugio Ciprés',
-        subtitle: 'Escapada íntima para dos con vista a la montaña',
+        subtitle: 'Suite alpina vidriada para dos con vista al bosque',
         maxGuests: 2,
-        areaSqm: 42,
+        areaSqm: 44,
         beds: '1 cama King',
-        baseRate: roundRate(anchor * 0.82),
+        baseRate: roundRate(anchor * 0.85),
         photoUrl: DEFAULT_PHOTO_URLS.cipres,
-        amenities: ['Vista montaña', 'Estufa salamandra', 'WiFi Fibra', 'Cafetera Nespresso', 'Balcón privado', 'Estacionamiento'],
+        mapPos: { x: -1.4, z: -3.6, rotY: -0.15, style: 'suite' },
+        amenities: ['Pared vidriada', 'Salamandra', 'WiFi Fibra', 'Cafetera Nespresso', 'Balcón privado', 'Estacionamiento'],
         description:
           'Refugio boutique para parejas. Ventanales de piso a techo, salamandra a leña, ropa de cama de algodón egipcio y desayuno al amanecer.',
         active: true,
@@ -298,29 +329,46 @@
       },
       {
         id: 'unit-bosque',
-        name: 'Casa del Bosque',
-        subtitle: 'Residencia familiar de dos plantas con quincho',
+        name: 'Lodge del Bosque',
+        subtitle: 'Chalet familiar con hot tub de cedro climatizado',
         maxGuests: 6,
-        areaSqm: 105,
+        areaSqm: 108,
         beds: '2 habitaciones Queen + 2 camas en entrepiso',
         baseRate: roundRate(anchor * 1.45),
         photoUrl: DEFAULT_PHOTO_URLS.bosque,
-        amenities: ['Quincho cerrado', '2 Baños completos', 'Hogar a leña', 'WiFi Starlink', 'Lavarropas', 'Jardín cercado'],
+        mapPos: { x: 2.3, z: -2.4, rotY: -0.35, style: 'chalet' },
+        amenities: ['Hot tub privado', 'Quincho cerrado', '2 Baños completos', 'WiFi Starlink', 'Lavarropas', 'Jardín cercado'],
         description:
-          'Pensada para familias o grupos de amigos que valoran la privacidad. Jardín cercado apto mascotas, parrilla cubierta y amplio comedor.',
+          'Pensada para familias o grupos que valoran el confort total. Tinaja caliente privada, parrilla cubierta y amplio comedor de ciprés.',
         active: true,
         sortOrder: 2
+      },
+      {
+        id: 'unit-lago',
+        name: 'Mirador del Lago',
+        subtitle: 'Muelle privado y terraza volada sobre el agua',
+        maxGuests: 4,
+        areaSqm: 74,
+        beds: '1 King + 1 sofá cama doble',
+        baseRate: roundRate(anchor * 1.25),
+        photoUrl: DEFAULT_PHOTO_URLS.lago,
+        mapPos: { x: 4.5, z: 0.4, rotY: -0.65, style: 'lodge' },
+        amenities: ['Muelle sobre lago', 'Vista 180°', 'Hogar central', 'Kayaks incluidos', 'WiFi Starlink', 'Cochera cubierta'],
+        description:
+          'Refugio minimalista al borde del lago con reflejos al atardecer, terraza suspendida y acceso directo al agua cristalina.',
+        active: true,
+        sortOrder: 3
       }
     ];
 
-    if (count <= 3) {
+    if (count <= 4) {
       return core.slice(0, count);
     }
 
     const result = core.slice();
-    for (let i = 3; i < count; i += 1) {
-      const tpl = EXTRA_UNIT_TEMPLATES[(i - 3) % EXTRA_UNIT_TEMPLATES.length];
-      const suffix = i >= 6 ? ` ${i - 2}` : '';
+    for (let i = 4; i < count; i += 1) {
+      const tpl = EXTRA_UNIT_TEMPLATES[(i - 4) % EXTRA_UNIT_TEMPLATES.length];
+      const suffix = i >= 7 ? ` ${i - 3}` : '';
       result.push({
         id: `${tpl.id}-${i + 1}`,
         name: `${tpl.name}${suffix}`,
@@ -329,7 +377,8 @@
         areaSqm: tpl.areaSqm,
         beds: tpl.beds,
         baseRate: roundRate(anchor * tpl.factor),
-        photoUrl: tpl.photoUrl,
+        photoUrl: tpl.photoUrl || DEFAULT_PHOTO_URLS.cumbre,
+        mapPos: { x: ((i % 3) - 1) * 3.5, z: 1.5 + Math.floor(i / 3) * 2.2, rotY: 0.1, style: 'aframe' },
         amenities: tpl.amenities.slice(),
         description: tpl.description,
         active: true,
@@ -434,7 +483,7 @@
   function createDefaultState(referenceDate) {
     const now = referenceDate ? new Date(referenceDate) : new Date();
     const todayIso = toLocalISODate(now);
-    const units = createDefaultUnits(95000, 3);
+    const units = createDefaultUnits(95000, 4);
 
     const b1In = addDaysISO(todayIso, 2);
     const b1Out = addDaysISO(todayIso, 5);
@@ -590,6 +639,8 @@
     DEFAULT_PHOTO_URLS,
     STATUS_META,
     CURRENCY_CONFIG,
+    getDepositLabel,
+    migrateLegacyPhotoUrls,
     slugify,
     escapeHtml,
     sanitizeUrl,

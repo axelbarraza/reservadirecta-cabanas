@@ -1,18 +1,28 @@
 /* ReservaDirecta Cabañas — Offline-First Service Worker */
-const CACHE_NAME = 'rd-cabanas-v3';
+const CACHE_NAME = 'rd-cabanas-v4';
 const APP_SHELL = [
   './',
   './index.html',
   './css/styles.css',
+  './vendor/three.min.js',
+  './vendor/OrbitControls.js',
   './js/data_models.js',
   './js/cloud_adapter.js',
   './js/calendar_engine.js',
   './js/auth_manager.js',
+  './js/resort_3d.js',
+  './js/motion_engine.js',
   './js/booking_flow.js',
   './js/owner_panel.js',
   './js/app.js',
   './manifest.webmanifest',
-  './assets/icon.svg'
+  './assets/icon.svg',
+  './assets/hero_lodge.jpg',
+  './assets/cabin_arrayan.jpg',
+  './assets/cabin_cipres.jpg',
+  './assets/cabin_bosque.jpg',
+  './assets/cabin_lago.jpg',
+  './assets/cabin_cumbre.jpg'
 ];
 
 self.addEventListener('install', (event) => {

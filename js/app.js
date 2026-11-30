@@ -4,7 +4,8 @@
 (function (root) {
   'use strict';
 
-  const { DataModels, CloudAdapter, CalendarEngine, AuthManager, BookingFlow, OwnerPanel } = root.RD;
+  const { DataModels, CloudAdapter, CalendarEngine, AuthManager, Resort3D, Motion, BookingFlow, OwnerPanel } = root.RD;
+  let resort3d = null;
 
   let urlParams = CloudAdapter.parseQueryParams();
   let activeSession = AuthManager.getSession();
@@ -83,6 +84,7 @@
     calcBookingsPerMonth: 8,
     calcAvgBookingValue: firstActiveUnit ? Math.round((Number(firstActiveUnit.baseRate) || 95000) * 3) : 285000,
     syncStatus: cloudClient.isEnabled ? 'connecting' : 'local',
+    resortMood: 'dusk',
     toastMessage: '',
     toastType: 'info'
   };
@@ -284,6 +286,52 @@
     `;
   }
 
+  function mountResort3D() {
+    if (resort3d) {
+      resort3d.dispose();
+      resort3d = null;
+    }
+    const canvas = document.getElementById('resort-3d-canvas');
+    if (!canvas || !Resort3D || !Resort3D.Resort3DEngine) return;
+
+    const todayIso = CalendarEngine.getTodayISO();
+    const checkStart = ui.searchCheckIn || todayIso;
+    const checkEnd =
+      ui.searchCheckOut && CalendarEngine.diffNights(checkStart, ui.searchCheckOut) > 0
+        ? ui.searchCheckOut
+        : CalendarEngine.addDays(checkStart, 1);
+
+    const availMap = {};
+    (state.units || []).forEach((u) => {
+      availMap[u.id] = !CalendarEngine.hasConflictInRange(u.id, checkStart, checkEnd, state).conflict;
+    });
+
+    resort3d = new Resort3D.Resort3DEngine(canvas, {
+      mood: ui.resortMood || 'dusk',
+      onSelectUnit: (unitId) => {
+        if (unitId && unitId !== ui.selectedUnitId) {
+          ui.selectedUnitId = unitId;
+          ui.checkIn = '';
+          ui.checkOut = '';
+          ui.lastCreatedBookingId = '';
+          const titleEl = document.querySelector('.r3d-unit-title');
+          const subEl = document.querySelector('.r3d-unit-sub');
+          const priceEl = document.querySelector('.r3d-price strong');
+          const ctaEl = document.querySelector('.resort-3d-hud-card [data-action="select-unit-for-booking"]');
+          const picked = state.units.find((u) => u.id === unitId);
+          if (picked) {
+            if (titleEl) titleEl.textContent = picked.name;
+            if (subEl) subEl.textContent = picked.subtitle || '';
+            if (priceEl) priceEl.textContent = DataModels.formatCurrency(picked.baseRate, state.complex.currency || 'ARS');
+            if (ctaEl) ctaEl.setAttribute('data-unit-id', picked.id);
+          }
+          if (resort3d) resort3d.syncState(state.units, ui.selectedUnitId, availMap);
+        }
+      },
+    });
+    resort3d.syncState(state.units, ui.selectedUnitId, availMap);
+  }
+
   function render() {
     const rootEl = document.getElementById('app-root');
     if (!rootEl) return;
@@ -303,6 +351,7 @@
         : BookingFlow.renderGuestView(state, ui);
 
     rootEl.innerHTML = `
+      <div id="scroll-progress-bar" aria-hidden="true"></div>
       <div class="app-shell" id="top">
         ${renderHeader()}
         ${renderDemoBanner()}
@@ -316,6 +365,14 @@
     `;
 
     renderToast();
+    try {
+      mountResort3D();
+    } catch (err) {
+      console.error('mountResort3D error:', err);
+    }
+    if (Motion && Motion.init) {
+      Motion.init();
+    }
 
     // Update page title with complex name
     if (typeof document !== 'undefined') {
@@ -545,10 +602,25 @@
         ui.lastCreatedBookingId = '';
         render();
       }
-      if (btn.closest('.cabin-card')) {
+      if (btn.closest('.cabin-card') || btn.dataset.scroll === '1') {
         const ws = document.getElementById('booking-workspace');
         if (ws) ws.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
+      return;
+    }
+
+    if (action === 'set-3d-mood') {
+      const m = btn.dataset.mood || 'dusk';
+      ui.resortMood = m;
+      document.querySelectorAll('.mood-btn[data-mood]').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.mood === m);
+      });
+      if (resort3d) resort3d.setMood(m);
+      return;
+    }
+
+    if (action === 'reset-3d-view') {
+      if (resort3d) resort3d.resetOverview();
       return;
     }
 
@@ -828,7 +900,13 @@
         'END:VEVENT',
         'END:VCALENDAR'
       ].join('\n');
-      render();
+      const icalTa = document.getElementById('ical-paste-textarea');
+      if (icalTa) {
+        icalTa.value = ui.icalDraftText;
+        showToast('Calendario .ics de ejemplo listo para importar.');
+      } else {
+        render();
+      }
       return;
     }
 

@@ -44,12 +44,13 @@
       })();
 
       if (kind === 'deposit') {
+        const depLbl = DataModels.getDepositLabel(cur);
         return [
           `Hola *${booking.guestName}*! 👋 Te escribimos desde *${complex.name}* (${complex.city}).`,
           `Recibimos tu solicitud de reserva *${booking.code}* para *${unitName}* del ${CalendarEngine.formatShortDate(booking.checkIn)} al ${CalendarEngine.formatShortDate(booking.checkOut)} (${booking.nights} noches).`,
           ``,
-          `Para dejar tus fechas confirmadas, solo falta transferir la seña del *${complex.depositPct}%*:`,
-          `💰 *Seña:* ${DataModels.formatCurrency(booking.depositAmount, cur)}`,
+          `Para dejar tus fechas confirmadas, solo falta transferir ${depLbl.toLowerCase() === 'abono' ? 'el' : 'la'} ${depLbl.toLowerCase()} del *${complex.depositPct}%*:`,
+          `💰 *${depLbl}:* ${DataModels.formatCurrency(booking.depositAmount, cur)}`,
           `🏦 *Alias:* ${complex.alias || 'Consultar'}`,
           complex.accountHolder ? `👤 *Titular:* ${complex.accountHolder}` : '',
           `📋 *Total estadía:* ${DataModels.formatCurrency(booking.totalAmount, cur)} (saldo ${DataModels.formatCurrency(balance, cur)} al ingresar)`,
@@ -61,6 +62,7 @@
       }
 
       if (kind === 'confirm') {
+        const depLbl = DataModels.getDepositLabel(cur);
         return [
           `¡Hola *${booking.guestName}*! ✅ Tu reserva en *${complex.name}* está *CONFIRMADA*.`,
           ``,
@@ -68,7 +70,7 @@
           `🏡 *Unidad:* ${unitName}`,
           `📅 *Check-In:* ${CalendarEngine.formatFullDate(booking.checkIn)} desde las ${complex.checkInTime} hs`,
           `📅 *Check-Out:* ${CalendarEngine.formatFullDate(booking.checkOut)} hasta las ${complex.checkOutTime} hs`,
-          `✅ *Seña acreditada:* ${DataModels.formatCurrency(booking.depositAmount, cur)}`,
+          `✅ *${depLbl} acreditado:* ${DataModels.formatCurrency(booking.depositAmount, cur)}`,
           `💳 *Saldo pendiente al ingresar:* ${DataModels.formatCurrency(balance, cur)}`,
           ``,
           `¡Ya reservamos tu lugar en el bosque! Un día antes te enviamos ubicación exacta y enlace de Check-In Digital.`
@@ -144,6 +146,83 @@
             </button>
           </div>
         </section>
+      `;
+    }
+
+    function renderTodayScheduleStrip(state) {
+      const escape = DataModels.escapeHtml;
+      const todayIso = CalendarEngine.getTodayISO();
+      const horizonIso = CalendarEngine.addDays(todayIso, 7);
+      const activeBookings = (state.bookings || []).filter(
+        (b) => b.status === 'pending_deposit' || b.status === 'confirmed' || b.status === 'checkin_ready'
+      );
+
+      const events = [];
+      activeBookings.forEach((b) => {
+        const unit = (state.units || []).find((u) => u.id === b.unitId);
+        const unitName = unit ? unit.name : b.unitId;
+        const chk = (state.checkins || []).find(
+          (c) => String(c.bookingCode || '').toUpperCase() === String(b.code || '').toUpperCase()
+        );
+        if (b.checkIn >= todayIso && b.checkIn <= horizonIso) {
+          events.push({
+            kind: 'in',
+            date: b.checkIn,
+            time: (chk && chk.eta) || state.complex.checkInTime || '14:00',
+            isEta: Boolean(chk && chk.eta),
+            booking: b,
+            unitName,
+          });
+        }
+        if (b.checkOut >= todayIso && b.checkOut <= horizonIso) {
+          events.push({
+            kind: 'out',
+            date: b.checkOut,
+            time: state.complex.checkOutTime || '10:00',
+            isEta: false,
+            booking: b,
+            unitName,
+          });
+        }
+      });
+
+      events.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+
+      const cardsHtml = events.length
+        ? events
+            .slice(0, 6)
+            .map(
+              (ev) => `
+          <button
+            type="button"
+            class="schedule-pill-card ${ev.kind === 'in' ? 'is-checkin' : 'is-checkout'}"
+            data-action="owner-inspect-booking"
+            data-booking-id="${escape(ev.booking.id)}"
+          >
+            <div class="sch-top">
+              <span class="sch-badge">${ev.kind === 'in' ? '↓ Check-In' : '↑ Check-Out'}</span>
+              <span class="mono sch-date">${ev.date === todayIso ? 'HOY' : escape(CalendarEngine.formatShortDate(ev.date))} · ${escape(ev.time)} hs${ev.isEta ? ' (ETA)' : ''}</span>
+            </div>
+            <strong>${escape(ev.unitName)}</strong>
+            <small>${escape(ev.booking.guestName)} · ${escape(ev.booking.code)}</small>
+          </button>`
+            )
+            .join('')
+        : `<div class="schedule-empty">Sin ingresos o egresos programados para los próximos 7 días.</div>`;
+
+      return `
+        <div class="owner-schedule-strip">
+          <div class="schedule-strip-head">
+            <div>
+              <strong style="font-size:0.9rem;">Agenda de Horarios (Próximos 7 días)</strong>
+              <span style="font-size:0.78rem; color:var(--muted); margin-left:8px;">
+                Check-In estándar: <strong class="mono">${escape(state.complex.checkInTime || '14:00')} hs</strong> · Check-Out: <strong class="mono">${escape(state.complex.checkOutTime || '10:00')} hs</strong>
+              </span>
+            </div>
+            <button type="button" class="btn-link" data-action="switch-owner-tab" data-tab="complex">Editar horarios</button>
+          </div>
+          <div class="schedule-pills-grid">${cardsHtml}</div>
+        </div>
       `;
     }
 
@@ -245,6 +324,8 @@
 
       return `
         <div class="owner-section">
+          ${renderTodayScheduleStrip(state)}
+
           <div class="owner-toolbar">
             <div>
               <h3>Timeline Multi-Cabaña (14 días · Anti-Overbooking)</h3>
@@ -431,7 +512,7 @@
                         </label>
                         <div class="bk-amounts mono">
                           <strong>Total: ${escape(DataModels.formatCurrency(b.totalAmount, cur))}</strong>
-                          <span>Seña (${state.complex.depositPct}%): ${escape(DataModels.formatCurrency(b.depositAmount, cur))}</span>
+                          <span>${escape(DataModels.getDepositLabel(cur))} (${state.complex.depositPct}%): ${escape(DataModels.formatCurrency(b.depositAmount, cur))}</span>
                         </div>
                       </div>
                     </div>

@@ -273,6 +273,7 @@
 
     try {
       const parsed = JSON.parse(raw);
+      DataModels.migrateLegacyPhotoUrls(parsed);
       const prevCfgHash = parsed && parsed.meta ? parsed.meta.appliedCfgHash : '';
       const cfgChanged = Boolean(urlParams && urlParams.cfgRaw && urlParams.cfgRaw !== prevCfgHash);
       const merged = applyOnboardingParamsToState(parsed, urlParams, { isFresh: false, cfgChanged });
@@ -291,6 +292,7 @@
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
+        DataModels.migrateLegacyPhotoUrls(parsed);
         if (parsed && parsed.complex) {
           parsed.complex.slug = cleanSlug;
           return parsed;

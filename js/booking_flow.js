@@ -52,11 +52,11 @@
       extrasLine,
       ``,
       `💰 *Total estadía:* ${DataModels.formatCurrency(booking.totalAmount, cur)}`,
-      `🏦 *Seña (${complex.depositPct}%):* ${DataModels.formatCurrency(booking.depositAmount, cur)}`,
+      `🏦 *${DataModels.getDepositLabel(cur)} (${complex.depositPct}%):* ${DataModels.formatCurrency(booking.depositAmount, cur)}`,
       `🔑 *Alias para transferir:* ${complex.alias || 'Consultar'}`,
       booking.notes ? `📝 *Notas:* ${booking.notes}` : '',
       ``,
-      `Envío el comprobante de seña en cuanto realice la transferencia. ¡Gracias!`
+      `Envío el comprobante de ${DataModels.getDepositLabel(cur).toLowerCase()} en cuanto realice la transferencia. ¡Gracias!`
     ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
 
     return lines.join('\n');
@@ -156,15 +156,33 @@
     const searchIn = (ui && ui.searchCheckIn) || '';
     const searchOut = (ui && ui.searchCheckOut) || '';
     const searchGuests = Number(ui && ui.searchGuests) || 2;
-    const petsLabel = c.petsAllowed ? 'Acepta mascotas' : 'Sin mascotas';
+    const petsLabel = c.petsAllowed ? 'Pet-friendly' : 'Sin mascotas';
+    const activeCount = (state.units || []).filter((u) => u.active !== false).length;
 
     return `
       <section class="hero-section">
-        <div class="hero-editorial">
+        <div class="hero-bg-wrap" aria-hidden="true">
+          <img
+            src="${escape(heroSrc)}"
+            alt="${escape(c.name)} en ${escape(c.city)}"
+            class="hero-photo"
+            loading="eager"
+            onerror="this.onerror=null;this.src='${escape(heroFallback)}';"
+          />
+          <div class="hero-scrim"></div>
+        </div>
+
+        <div class="hero-inner">
           <div class="hero-copy">
+            <div class="hero-badges-row">
+              <span class="hero-badge-gold">✦ 0% Comisión · Reserva Directa</span>
+              <span class="hero-badge-live"><i class="live-dot"></i> ${activeCount} cabañas verificadas online</span>
+            </div>
             <p class="hero-kicker">${escape(c.city || 'Patagonia')}</p>
             <h1 class="hero-title">${escape(c.name)}</h1>
-            <p class="hero-tagline">Reservá directo con nosotros — sin comisiones de portales</p>
+            <p class="hero-tagline">
+              Explorá nuestras cabañas en 3D, consultá disponibilidad real al instante y reservá directo con el dueño al mejor precio.
+            </p>
             <p class="hero-meta-line">
               <span>Check-In ${escape(c.checkInTime)} hs</span>
               <span aria-hidden="true">·</span>
@@ -174,41 +192,101 @@
             </p>
           </div>
 
-          <div class="hero-visual">
-            <div class="hero-photo-frame">
-              <img
-                src="${escape(heroSrc)}"
-                alt="${escape(c.name)} en ${escape(c.city)}"
-                class="hero-photo"
-                loading="eager"
-                onerror="this.onerror=null;this.src='${escape(heroFallback)}';"
-              />
-            </div>
+          <form class="hero-search-bar" data-action="hero-search-submit" aria-label="Buscar disponibilidad">
+            <label class="search-field">
+              <span>Entrada</span>
+              <input type="date" name="searchCheckIn" min="${todayIso}" value="${escape(searchIn)}" />
+            </label>
+            <label class="search-field">
+              <span>Salida</span>
+              <input type="date" name="searchCheckOut" min="${todayIso}" value="${escape(searchOut)}" />
+            </label>
+            <label class="search-field">
+              <span>Huéspedes</span>
+              <select name="searchGuests">
+                ${Array.from({ length: maxCap }, (_, idx) => {
+                  const n = idx + 1;
+                  return `<option value="${n}" ${searchGuests === n ? 'selected' : ''}>${n} ${n === 1 ? 'huésped' : 'huéspedes'}</option>`;
+                }).join('')}
+              </select>
+            </label>
+            <button type="submit" class="btn btn-gold hero-search-btn">
+              Ver disponibilidad →
+            </button>
+          </form>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderResort3DSection(state, ui) {
+    const escape = DataModels.escapeHtml;
+    const cur = state.complex.currency || 'ARS';
+    const activeUnits = (state.units || []).filter((u) => u.active !== false);
+    if (!activeUnits.length) return '';
+
+    const selected = activeUnits.find((u) => u.id === ui.selectedUnitId) || activeUnits[0];
+    const mood = ui.resortMood || 'dusk';
+    const todayIso = CalendarEngine.getTodayISO();
+    const checkStart = ui.searchCheckIn || todayIso;
+    const checkEnd = ui.searchCheckOut && CalendarEngine.diffNights(checkStart, ui.searchCheckOut) > 0
+      ? ui.searchCheckOut
+      : CalendarEngine.addDays(checkStart, 1);
+    const isFree = !CalendarEngine.hasConflictInRange(selected.id, checkStart, checkEnd, state).conflict;
+
+    return `
+      <section class="resort-3d-section" id="resort-3d-section" data-reveal>
+        <div class="section-header-row" style="margin-bottom:14px;">
+          <div>
+            <p class="section-eyebrow">Experiencia Espacial</p>
+            <h2 class="section-title">Recorré el Complejo en 3D</h2>
+            <p class="section-subtitle">Tocá una cabaña en el mapa o rotá el entorno para ver su ubicación y disponibilidad en vivo.</p>
+          </div>
+          <div class="resort-mood-bar" role="group" aria-label="Iluminación del predio">
+            <button type="button" class="mood-btn ${mood === 'day' ? 'is-active' : ''}" data-action="set-3d-mood" data-mood="day">☀️ Día</button>
+            <button type="button" class="mood-btn ${mood === 'dusk' ? 'is-active' : ''}" data-action="set-3d-mood" data-mood="dusk">🌅 Atardecer</button>
+            <button type="button" class="mood-btn ${mood === 'night' ? 'is-active' : ''}" data-action="set-3d-mood" data-mood="night">🌙 Noche</button>
+            <button type="button" class="mood-btn" data-action="reset-3d-view">Vista General</button>
           </div>
         </div>
 
-        <form class="hero-search-bar" data-action="hero-search-submit" aria-label="Buscar disponibilidad">
-          <label class="search-field">
-            <span>Entrada</span>
-            <input type="date" name="searchCheckIn" min="${todayIso}" value="${escape(searchIn)}" />
-          </label>
-          <label class="search-field">
-            <span>Salida</span>
-            <input type="date" name="searchCheckOut" min="${todayIso}" value="${escape(searchOut)}" />
-          </label>
-          <label class="search-field">
-            <span>Huéspedes</span>
-            <select name="searchGuests">
-              ${Array.from({ length: maxCap }, (_, idx) => {
-                const n = idx + 1;
-                return `<option value="${n}" ${searchGuests === n ? 'selected' : ''}>${n} ${n === 1 ? 'huésped' : 'huéspedes'}</option>`;
-              }).join('')}
-            </select>
-          </label>
-          <button type="submit" class="btn btn-primary hero-search-btn">
-            Ver disponibilidad
-          </button>
-        </form>
+        <div class="resort-3d-stage">
+          <canvas id="resort-3d-canvas"></canvas>
+
+          <div class="resort-3d-legend">
+            <span><i class="r3d-dot free"></i> Disponible</span>
+            <span><i class="r3d-dot busy"></i> Ocupada</span>
+            <span class="r3d-hint">Arrastrá para girar · Zoom con rueda</span>
+          </div>
+
+          <div class="resort-3d-hud-card">
+            <div>
+              <div class="r3d-hud-top">
+                <span class="r3d-avail-pill ${isFree ? 'is-free' : 'is-busy'}">
+                  ${isFree ? '● Disponible' : '● Ocupada en rango'}
+                </span>
+                <span class="mono" style="font-size:12px; color:rgba(246,243,236,0.78);">${Number(selected.areaSqm) || 45} m² · ${Number(selected.maxGuests)} hués.</span>
+              </div>
+              <h3 class="r3d-unit-title">${escape(selected.name)}</h3>
+              <p class="r3d-unit-sub">${escape(selected.subtitle || '')}</p>
+            </div>
+            <div class="r3d-hud-cta">
+              <div class="r3d-price mono">
+                <strong>${escape(DataModels.formatCurrency(selected.baseRate, cur))}</strong>
+                <small>/ noche base</small>
+              </div>
+              <button
+                type="button"
+                class="btn btn-gold btn-sm"
+                data-action="select-unit-for-booking"
+                data-unit-id="${escape(selected.id)}"
+                data-scroll="1"
+              >
+                Elegir fechas →
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
     `;
   }
@@ -277,9 +355,13 @@
                 unit.beds || `${unit.maxGuests} plazas`,
                 ...(unit.amenities || []).slice(0, 2)
               ].slice(0, 3);
+              const todayIso = CalendarEngine.getTodayISO();
+              const checkStart = hasDateFilter ? ui.searchCheckIn : todayIso;
+              const checkEnd = hasDateFilter ? ui.searchCheckOut : CalendarEngine.addDays(todayIso, 1);
+              const isUnitFree = !CalendarEngine.hasConflictInRange(unit.id, checkStart, checkEnd, state).conflict;
 
               return `
-                <article class="cabin-card ${isSelected ? 'is-selected' : ''}" data-unit-id="${escape(unit.id)}">
+                <article class="cabin-card tilt-3d ${isSelected ? 'is-selected' : ''}" data-unit-id="${escape(unit.id)}" data-reveal>
                   <div class="cabin-media">
                     <img
                       src="${escape(photoSrc)}"
@@ -287,6 +369,9 @@
                       loading="lazy"
                       onerror="this.onerror=null;this.src='${escape(fallbackSvg)}';"
                     />
+                    <span class="cabin-avail-badge ${isUnitFree ? 'is-free' : 'is-busy'}">
+                      ${isUnitFree ? (hasDateFilter ? 'Disponible en tus fechas' : 'Disponible hoy') : 'Ocupada hoy'}
+                    </span>
                     <span class="cabin-cap-badge">${Number(unit.maxGuests)} hués. · ${Number(unit.areaSqm) || 45} m²</span>
                     <button
                       type="button"
@@ -327,7 +412,7 @@
             .join('');
 
     return `
-      <section class="catalog-section" id="cabins-catalog">
+      <section class="catalog-section" id="cabins-catalog" data-reveal>
         <div class="section-header-row">
           <div>
             <p class="section-eyebrow">Alojamientos</p>
@@ -546,7 +631,7 @@
                 <strong class="total-amount-serif">${escape(DataModels.formatCurrency(quote.totalAmount, cur))}</strong>
               </div>
               <div class="deposit-row">
-                <span>Seña requerida (${quote.depositPct}%)</span>
+                <span>${escape(DataModels.getDepositLabel(cur))} requerida (${quote.depositPct}%)</span>
                 <strong class="mono">${escape(DataModels.formatCurrency(quote.depositAmount, cur))}</strong>
               </div>
               <p class="savings-sober-line">
@@ -610,7 +695,7 @@
       `;
 
     return `
-      <section class="booking-workspace" id="booking-workspace">
+      <section class="booking-workspace" id="booking-workspace" data-reveal>
         <div class="section-header-row">
           <div>
             <p class="section-eyebrow">Reserva Directa</p>
@@ -779,10 +864,10 @@
 
       <div class="totals">
         <div class="t-row grand"><span>Total de la Estadía</span><span class="mono">${escape(DataModels.formatCurrency(booking.totalAmount, cur))}</span></div>
-        <div class="t-row deposit"><span>Seña requerida (${Number(c.depositPct) || 30}%)</span><span class="mono">${escape(DataModels.formatCurrency(booking.depositAmount, cur))}</span></div>
+        <div class="t-row deposit"><span>${escape(DataModels.getDepositLabel(cur))} requerida (${Number(c.depositPct) || 30}%)</span><span class="mono">${escape(DataModels.formatCurrency(booking.depositAmount, cur))}</span></div>
         <div class="t-row"><span>Saldo pendiente al Check-In</span><span class="mono">${escape(DataModels.formatCurrency(balance, cur))}</span></div>
         <div class="alias-box">
-          <strong>Datos para transferencia de seña:</strong> Alias <span class="mono">${escape(c.alias || 'Consultar por WhatsApp')}</span>
+          <strong>Datos para transferencia de ${escape(DataModels.getDepositLabel(cur).toLowerCase())}:</strong> Alias <span class="mono">${escape(c.alias || 'Consultar por WhatsApp')}</span>
           ${c.accountHolder ? ` · Titular: ${escape(c.accountHolder)}` : ''}
         </div>
       </div>
@@ -837,7 +922,7 @@
             <strong class="mono">${escape(DataModels.formatCurrency(booking.totalAmount, cur))}</strong>
           </div>
           <div>
-            <small>Seña a transferir (${c.depositPct}%)</small>
+            <small>${escape(DataModels.getDepositLabel(cur))} a transferir (${c.depositPct}%)</small>
             <strong class="mono text-terracotta">${escape(DataModels.formatCurrency(booking.depositAmount, cur))}</strong>
           </div>
         </div>
@@ -845,7 +930,7 @@
         <div class="alias-transfer-card">
           <div class="alias-top">
             <div>
-              <span class="alias-label">Alias / CBU para transferir la seña</span>
+              <span class="alias-label">Alias / CBU para transferir ${escape(DataModels.getDepositLabel(cur).toLowerCase())}</span>
               <strong class="alias-code mono">${escape(c.alias || 'Consultar por WhatsApp')}</strong>
               ${c.accountHolder ? `<small class="alias-holder">Titular: ${escape(c.accountHolder)}</small>` : ''}
             </div>
@@ -1195,7 +1280,7 @@
         ${
           subTab === 'checkin'
             ? renderCheckinView(state, ui)
-            : `${renderHero(state, ui)}${renderCabinsCatalog(state, ui)}${renderBookingWorkspace(state, ui)}`
+            : `${renderHero(state, ui)}${renderResort3DSection(state, ui)}${renderCabinsCatalog(state, ui)}${renderBookingWorkspace(state, ui)}`
         }
         ${renderCabinLightbox(state, ui)}
         ${renderConciergeWidget(state, ui)}
